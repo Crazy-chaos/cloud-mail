@@ -581,6 +581,8 @@ function formatName(email) {
 
 }
 
+}
+
 .el-tooltip__trigger:first-child:focus-visible {
   outline: unset;
 }
