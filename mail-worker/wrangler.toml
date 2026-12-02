@@ -9,15 +9,15 @@ enabled = true
 [[d1_databases]]
 binding = "db"
 database_name = "cloudmail"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "58df6e69-9cd5-4d0c-8735-ce29d441492a"
 
 [[kv_namespaces]]
 binding = "kv"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "c6dc0cee82324fb5afdfcfa5fefd7a83"
 
 [[r2_buckets]]
 binding = "r2"
-bucket_name = "REPLACE_WITH_R2_BUCKET_NAME"
+bucket_name = "taffy"
 
 [ai]
 binding = "ai"
