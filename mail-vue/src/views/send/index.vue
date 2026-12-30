@@ -8,6 +8,7 @@
                show-status
                actionLeft="4px"
                :star-cancel="starCancel"
+               :search-params="sendStore.searchParams"
                @jump="jumpContent"
                :time-sort="params.timeSort"
                :type="'send'"
@@ -56,7 +57,7 @@ function changeTimeSort() {
 }
 
 function jumpContent(email) {
-  emailStore.contentData.email = email
+  emailStore.contentData.email = { ...email }
   emailStore.contentData.delType = 'logic'
   emailStore.contentData.showStar = true
   emailStore.contentData.showReply = true
@@ -74,9 +75,11 @@ function cancelStar(email) {
 function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
-  return emailList(accountId, allReceive, emailId, params.timeSort, size, 1).then(data => {
-    data.latestEmail.reqAccountId = accountId;
-    data.latestEmail.allReceive = allReceive;
+  return emailList({accountId, allReceive, emailId, timeSort: 0, size, type: 1}, sendStore.searchParams).then(data => {
+    if (data.latestEmail) {
+      data.latestEmail.reqAccountId = accountId;
+      data.latestEmail.allReceive = allReceive;
+    }
     return data;
   })
 }

@@ -4,6 +4,8 @@ import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {cvtR2Url} from "@/utils/convert.js";
 
+import {useEmailStore} from '@/store/email.js'
+
 const routes = [
     {
         path: '/',
@@ -22,7 +24,25 @@ const routes = [
                 }
             },
             {
-                path: '/message',
+                path: '/sent',
+                name: 'send',
+                component: () => import('@/views/send/index.vue'),
+                meta: { title: 'sent', name: 'send', menu: true }
+            },
+            {
+                path: '/drafts',
+                name: 'draft',
+                component: () => import('@/views/draft/index.vue'),
+                meta: { title: 'drafts', name: 'draft', menu: true }
+            },
+            {
+                path: '/folders/:folderName',
+                name: 'folder',
+                component: () => import('@/views/folder/index.vue'),
+                meta: { title: 'folders', name: 'folder', menu: true }
+            },
+            {
+                path: '/:mailbox(inbox|starred|trash|sent|all-mail|folder)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -40,6 +60,12 @@ const routes = [
                     name: 'setting',
                     menu: true
                 }
+            },
+            {
+                path: '/trash',
+                name: 'trash',
+                component: () => import('@/views/trash/index.vue'),
+                meta: { title: 'trash', name: 'trash', menu: true }
             },
             {
                 path: '/starred',
@@ -107,7 +133,8 @@ router.beforeEach(async (to, from, next) => {
         return next({name: 'login'})
     }
 
-    if (!token && to.name === 'login') {
+    if (!token && to.path.startsWith('/login')) {
+        useEmailStore().clearDetails()
         if (await hasCookieAuth()) {
             return next({name: 'email'})
         }

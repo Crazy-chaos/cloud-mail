@@ -65,62 +65,18 @@ import {reactive, ref, defineOptions} from 'vue'
 import {resetPassword, userDelete} from "@/request/my.js";
 import {useUserStore} from "@/store/user.js";
 import router from "@/router/index.js";
-import {accountSetName} from "@/request/account.js";
-import {useAccountStore} from "@/store/account.js";
 import {useI18n} from "vue-i18n";
 import {useSettingStore} from "@/store/setting.js";
 
 const { t } = useI18n()
-const accountStore = useAccountStore()
 const settingStore = useSettingStore()
 const userStore = useUserStore();
 const setPwdLoading = ref(false)
-const setNameShow = ref(false)
-const accountName = ref(null)
 const langSelect = ref(settingStore.lang)
 
 defineOptions({
   name: 'setting'
 })
-
-function showSetName() {
-  accountName.value = userStore.user.name
-  setNameShow.value = true
-}
-
-function setName() {
-
-  if (!accountName.value) {
-    ElMessage({
-      message: t('emptyUserNameMsg'),
-      type: 'error',
-      plain: true,
-    })
-    return;
-  }
-
-  setNameShow.value = false
-  let name = accountName.value
-
-  if (name === userStore.user.name) {
-    return
-  }
-
-  userStore.user.name = accountName.value
-
-  accountSetName(userStore.user.account.accountId,name).then(() => {
-    ElMessage({
-      message: t('saveSuccessMsg'),
-      type: 'success',
-      plain: true,
-    })
-
-    accountStore.changeUserAccountName = name
-
-  }).catch(() => {
-    userStore.user.name = name
-  })
-}
 
 function changeLang(lang) {
   let setting = {}
