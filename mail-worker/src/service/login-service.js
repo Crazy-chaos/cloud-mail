@@ -1,6 +1,3 @@
-import orm from '../entity/orm';
-import permService from './perm-service';
-import cache, { cacheQuery } from '../infra/cache';
 import BizError from '../error/biz-error';
 import userService from './user-service';
 import emailUtils from '../utils/email-utils';
@@ -29,30 +26,13 @@ const LOGIN_LOCK_SECONDS = 15 * 60;
 
 const loginService = {
 
-	async getAuthInfo(c, userId, requirePerms) {
-		const key = KvConst.AUTH_INFO + userId;
-		if (!requirePerms) {
-			return { authInfo: await cache(c).get(key, { type: 'json' }) };
-		}
-
-		const db = orm(c);
-		const [[row], perms] = await db.batch([
-			cacheQuery(db, key),
-			permService.userPermKeysQuery(db, userId)
-		]);
-		return {
-			authInfo: row ? JSON.parse(row.value) : null,
-			permKeys: perms.map(perm => perm.permKey)
-		};
-	},
-
-	async register(c, params, oauthRow = null) {
+	async register(c, params, oauth = false) {
 
 		const { email, password, token, code } = params;
 
 		let { regKey, register, registerVerify, regVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c)
 
-		if (oauthRow) {
+		if (oauth) {
 			registerVerify = settingConst.registerVerify.CLOSE;
 			register = settingConst.register.OPEN;
 		}
@@ -152,35 +132,15 @@ const loginService = {
 
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
-		let consumedCode = null
-		const usingRegKey = regKey !== settingConst.regKey.CLOSE && type
+		const userId = await userService.insert(c, { email, regKeyId,password: hash, salt, type: type || defType });
 
-		if (usingRegKey && !await regKeyService.consumeCount(c, code)) {
-			if (regKey === settingConst.regKey.OPEN) {
-				throw new BizError(t('noRegKeyCount'))
-			}
-			type = null
-			regKeyId = 0
-			defType = await this.useDefaultRole(c, email)
+		await accountService.insert(c, { userId: userId, email, name: emailUtils.getName(email) });
+
+		await userService.updateUserInfo(c, userId, true);
+
+		if (regKey !== settingConst.regKey.CLOSE && type) {
+			await regKeyService.reduceCount(c, code, 1);
 		}
-
-		if (usingRegKey && type) {
-			consumedCode = code
-		}
-
-		let userId
-
-		try {
-			userId = await userService.createUserAccount(c, { email, regKeyId, password: hash, salt, type: type || defType }, oauthRow);
-		} catch (error) {
-			if (consumedCode) {
-				await regKeyService.restoreCount(c, consumedCode)
-			}
-			throw error
-		}
-
-		if (oauthRow) return { userId };
-
 
 		if (registerVerify === settingConst.registerVerify.COUNT && !regVerifyOpen) {
 			const row = await verifyRecordService.increaseRegCount(c);
@@ -290,7 +250,7 @@ const loginService = {
 		const uuid = uuidv4();
 		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
-		let authInfo = await cache(c).get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
+		let authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
 
 		if (authInfo && (authInfo.user.email === userRow.email)) {
 
@@ -302,10 +262,9 @@ const loginService = {
 
 		} else {
 
-			const { password: hash, salt, ...profile } = userRow;
 			authInfo = {
 				tokens: [],
-				user: profile,
+				user: userRow,
 				refreshTime: dayjs().toISOString()
 			};
 
@@ -315,7 +274,7 @@ const loginService = {
 
 		await userService.updateUserInfo(c, userRow.userId);
 
-		await cache(c).put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await c.env.kv.put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 		return jwt;
 	},
 
@@ -393,12 +352,15 @@ const loginService = {
 
 	async logout(c, userId) {
 		const token = await userContext.getToken(c);
-		const authInfo = await cache(c).get(KvConst.AUTH_INFO + userId, { type: 'json' });
-		if (!authInfo) return;
+		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+		if (!authInfo || !token) {
+			return;
+		}
 		const index = authInfo.tokens.findIndex(item => item === token);
-		if (index < 0) return;
-		authInfo.tokens.splice(index, 1);
-		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		if (index > -1) {
+			authInfo.tokens.splice(index, 1);
+			await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		}
 	}
 
 };

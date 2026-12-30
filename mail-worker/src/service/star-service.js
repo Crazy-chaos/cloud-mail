@@ -4,21 +4,19 @@ import emailService from './email-service';
 import BizError from '../error/biz-error';
 import { and, desc, eq, lt, sql, inArray } from 'drizzle-orm';
 import email from '../entity/email';
-import { emailListColumns } from '../lib/email-list-columns';
-import { emailConst, isDel } from '../const/entity-const';
+import { isDel } from '../const/entity-const';
+import attService from "./att-service";
 import { t } from '../i18n/i18n'
+import proxyService from './proxy-service';
 const starService = {
 
 	async add(c, params, userId) {
 		const { emailId } = params;
-		// 回收站允许编辑星标，恢复邮件后沿用该星标。
-		const owned = await orm(c).select({ emailId: email.emailId }).from(email)
-			.where(and(
-				eq(email.emailId, emailId),
-				eq(email.userId, userId),
-				inArray(email.isDel, [isDel.NORMAL, emailConst.TRASH])
-			)).get();
-		if (!owned) {
+		const email = await emailService.selectById(c, emailId);
+		if (!email) {
+			throw new BizError(t('starNotExistEmail'));
+		}
+		if (email.userId !== userId) {
 			throw new BizError(t('starNotExistEmail'));
 		}
 		const exist = await orm(c).select().from(star).where(
@@ -45,26 +43,44 @@ const starService = {
 
 	async list(c, params, userId) {
 		let { emailId, size } = params;
-		emailId = Number(emailId) || 0;
+		emailId = Number(emailId);
 		size = Number(size);
+
+		if (!emailId) {
+			emailId = 9999999999;
+		}
 
 		const list = await orm(c).select({
 			isStar: sql`1`.as('isStar'),
-			starId: star.starId,
-			...emailListColumns
+			starId: star.starId
+			, ...email
 		}).from(star)
 			.leftJoin(email, eq(email.emailId, star.emailId))
 			.where(
 				and(
 					eq(star.userId, userId),
 					eq(email.isDel, isDel.NORMAL),
-					...emailService.mailSearchFilters(params, userId),
-					emailId ? lt(star.emailId, emailId) : undefined))
+					lt(star.emailId, emailId)))
 			.orderBy(desc(star.emailId))
 			.limit(size)
 			.all();
 
-		await emailService.fillMissingSummaries(c, list);
+		if (full) {
+			const emailIds = list.map(item => item.emailId);
+			const attsList = await attService.selectByEmailIds(c, emailIds);
+			list.forEach(emailRow => {
+				emailRow.attList = attsList.filter(attsRow => attsRow.emailId === emailRow.emailId);
+			});
+			// 星标完整查询同样走图片代理改写。
+			await proxyService.rewriteList(c, list);
+		} else {
+			list.forEach(emailRow => {
+				emailRow.listText = emailService.toListText(emailRow);
+				delete emailRow.text;
+				delete emailRow.content;
+			});
+		}
+
 		return { list };
 	},
 	async removeByEmailIds(c, emailIds) {
