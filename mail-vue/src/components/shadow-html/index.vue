@@ -70,17 +70,16 @@ function updateContent() {
   const content = document.createElement('div')
   content.className = 'shadow-content'
 
-  const root = sanitizeEmailHtml(props.html, { returnDom: true })
-  const body = root.querySelector('body')
+  const doc = new DOMParser().parseFromString(sanitizeEmailHtml(props.html) || '', 'text/html')
   // 只取 CSSOM 解析后的声明。属性值里的标签不会再被当成 HTML。
-  if (body?.style?.cssText) {
-    content.style.cssText = body.style.cssText
+  if (doc.body?.style?.cssText) {
+    content.style.cssText = doc.body.style.cssText
   }
 
-  for (const node of root.querySelectorAll('head style')) {
+  for (const node of doc.head.querySelectorAll('style')) {
     content.appendChild(document.importNode(node, true))
   }
-  for (const node of body?.childNodes ?? []) {
+  for (const node of [...doc.body.childNodes]) {
     if (node.nodeType === Node.ELEMENT_NODE && BLOCKED_TAGS.has(node.tagName)) continue
     content.appendChild(document.importNode(node, true))
   }
@@ -125,7 +124,7 @@ watch(() => props.html, () => {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: Inter, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
+  font-family: -apple-system, Inter, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
 }
 
 .content-html {

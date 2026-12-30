@@ -26,7 +26,7 @@ export function hasPerm(permKey) {
 }
 
 
-export function permsToRouter(permKeys = []) {
+export function permsToRouter(permKeys) {
     const routerList = []
     Object.keys(routers).forEach(perm => {
         if (permKeys.includes(perm) || permKeys.includes('*')) {
@@ -37,6 +37,28 @@ export function permsToRouter(permKeys = []) {
 }
 
 const routers = {
+    'email:send': [
+        {
+            path: '/sent',
+            name: 'send',
+            component: () => import('@/views/send/index.vue'),
+            meta: {
+                title: 'sent',
+                name: 'send',
+                menu: true
+            }
+        },
+        {
+            path: '/drafts',
+            name: 'draft',
+            component: () => import('@/views/draft/index.vue'),
+            meta: {
+                title: 'drafts',
+                name: 'draft',
+                menu: true
+            }
+        }
+    ],
     'user:query': [{
         path: '/all-users',
         name: 'user',
@@ -58,7 +80,7 @@ const routers = {
         }
     }],
     'setting:query': [{
-        path: '/system-settings',
+        path: '/system-setting',
         name: 'sys-setting',
         component: () => import('@/views/sys-setting/index.vue'),
         meta: {
@@ -88,12 +110,32 @@ const routers = {
         }
     }],
     'analysis:query': [{
-        path: '/dashboard',
+        path: '/analysis',
         name: 'analysis',
         component: () => import('@/views/analysis/index.vue'),
         meta: {
             title: 'analytics',
             name: 'analysis',
+            menu: true
+        }
+    }],
+    'blog:manage': [{
+        path: '/blog-admin',
+        name: 'blog-admin',
+        component: () => import('@/views/blog/index.vue'),
+        meta: {
+            title: 'blog',
+            name: 'blog-admin',
+            menu: true
+        }
+    }],
+    'blog:manage_own': [{
+        path: '/blog-admin',
+        name: 'blog-admin',
+        component: () => import('@/views/blog/index.vue'),
+        meta: {
+            title: 'blog',
+            name: 'blog-admin',
             menu: true
         }
     }]

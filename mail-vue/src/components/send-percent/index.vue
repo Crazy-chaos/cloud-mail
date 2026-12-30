@@ -2,8 +2,8 @@
   <div class="percent">
     <Icon icon="line-md:loading-loop" width="18" height="18" />
     <div>
-      <span v-if="value != null" style="margin-right: 5px">{{value}}%</span>
-      <span>{{desc}}</span>
+      <span>{{value}}%</span>
+      <span style="margin-left: 5px">{{desc}}</span>
     </div>
   </div>
 </template>
