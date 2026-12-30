@@ -1,4 +1,6 @@
-import {createApp} from 'vue';
+import {useAccountStore} from '@/store/account.js'
+import {useEmailStore} from '@/store/email.js'
+import {createApp, watch} from 'vue';
 import App from './App.vue';
 import router from './router';
 import './style.css';
@@ -35,6 +37,7 @@ window.addEventListener('pageshow', syncAppViewportHeight);
 
 const app = createApp(App).use(pinia)
 await init()
+watch(() => useAccountStore().currentAccountId, () => useEmailStore().clearDetails(), {flush: 'sync'})
 app.use(router).use(i18n).directive('perm',perm)
 app.config.devtools = true;
 
