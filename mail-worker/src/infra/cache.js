@@ -21,12 +21,27 @@ export default function cache(c) {
 		async get(key, options) {
 			try {
 				const row = await cacheQuery(db, key).get();
-				if (!row) return null;
-				return options?.type === 'json' ? JSON.parse(row.value) : row.value;
+				if (row) {
+					return options?.type === 'json' ? JSON.parse(row.value) : row.value;
+				}
 			} catch (error) {
-				if (missingTable(error)) return null;
-				throw error;
+				if (!missingTable(error)) throw error;
 			}
+			// 定制：上游把登录缓存从 KV 迁到 D1，旧会话还在 KV。
+			// D1 未命中时回退读 KV，命中后回写 D1，避免合并后 cookie/token 全部失效。
+			if (c.env.kv) {
+				try {
+					const legacy = await c.env.kv.get(key, options?.type === 'json' ? { type: 'json' } : undefined);
+					if (legacy != null) {
+						const value = typeof legacy === 'string' ? legacy : JSON.stringify(legacy);
+						await this.put(key, value, { expirationTtl: 60 * 60 * 24 * 30 }).catch(() => {});
+						return legacy;
+					}
+				} catch (error) {
+					console.warn('legacy KV cache fallback failed', error?.message);
+				}
+			}
+			return null;
 		},
 
 		async put(key, value, { expirationTtl } = {}) {

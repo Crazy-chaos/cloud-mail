@@ -13,7 +13,7 @@ export async function init() {
 
     const settingStore = useSettingStore();
 
-    // 定制：登录 cookie（Domain=.crazychaos.top）也能鉴权，无 localStorage token 时也尝试拉用户信息
+    const token = localStorage.getItem('token');
     if (!settingStore.lang) {
         let lang = navigator.language.split('-')[0]
         lang = lang === 'zh' ? lang : 'en'

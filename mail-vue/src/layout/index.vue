@@ -46,54 +46,40 @@ onMounted(() => {
 .el-aside-hide {
   position: fixed;
   left: 0;
-  height: calc(100% - 40px);
-  margin: 20px 0 20px 20px;
+  height: 100%;
   z-index: 100;
-  transform: translateX(-150%);
-  transition: all 200ms cubic-bezier(0.68, -0.55, 0.265, 1.55);
+  transform: translateX(-100%);
+  transition: all 100ms ease;
 }
 
 .aside-show {
+  -webkit-box-shadow: var(--aside-right-border);
+  box-shadow: var(--aside-right-border);
   transform: translateX(0);
-  transition: all 200ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: all 100ms ease;
   z-index: 101;
-  margin: 20px 0 20px 20px;
-  height: calc(100% - 40px);
-  border-radius: 20px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
   @media (max-width: 1025px) {
     position: fixed;
     top: 0;
     left: 0;
-    margin: 0;
-    border-radius: 0;
-    height: 100%;
     z-index: 101;
+    height: 100%;
     background: var(--el-bg-color);
   }
 }
 
 .el-aside {
   width: auto;
-  transition: all 200ms ease;
+  transition: all 100ms ease;
 }
 
 .layout {
-  height: var(--app-height);
-  min-height: var(--app-height);
+  height: 100%;
   position: fixed;
   width: 100%;
   top: 0;
-  bottom: 0;
   left: 0;
   overflow: hidden;
-  overscroll-behavior: none;
-  background: var(--app-page-bg);
-  background-size: 400% 400%;
 }
 
 .main-container {
@@ -102,30 +88,23 @@ onMounted(() => {
   --mail-star-width: 40px;
   --mail-sender-width: 240px;
   --mail-subject-padding: 5px;
-  height: calc(var(--app-height) - 40px);
-  margin: 20px;
-  border-radius: 20px;
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--glass-shadow);
-  border: 1px solid var(--glass-border);
+  min-height: 100%;
+  background: var(--el-bg-color);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
 }
 
 .el-main {
   padding: 0;
-  border-radius: 20px;
 }
 
 .el-header {
-  background: transparent;
-  border-bottom: solid 1px var(--glass-border);
-  border-top-left-radius: 20px;
-  border-top-right-radius: 20px;
+  background: var(--el-bg-color);
+  border-bottom: solid 1px var(--el-border-color);
   padding: 0 0 0 0;
+  @media (max-width: 767px) {
+    height: 50px;
+  }
 }
 
 .overlay-show {
@@ -143,41 +122,5 @@ onMounted(() => {
   display: flex;
   pointer-events: none;
   opacity: 0;
-}
-
-@media (max-width: 1025px) {
-  .layout {
-    height: var(--app-height);
-    min-height: var(--app-height);
-    padding: 0;
-    background: var(--app-page-bg);
-    background-size: 400% 400%;
-  }
-
-  .main-container {
-    height: calc(var(--app-height) - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    margin: calc(22px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));
-    border-radius: 18px;
-  }
-
-  .el-main {
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .el-header {
-    border-top-left-radius: 18px;
-    border-top-right-radius: 18px;
-  }
-
-  .aside-show,
-  .el-aside-hide {
-    top: env(safe-area-inset-top);
-    height: calc(var(--app-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  }
-
-  .overlay-show {
-    height: var(--app-height);
-  }
 }
 </style>

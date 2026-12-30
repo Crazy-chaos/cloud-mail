@@ -26,7 +26,7 @@ export function hasPerm(permKey) {
 }
 
 
-export function permsToRouter(permKeys) {
+export function permsToRouter(permKeys = []) {
     const routerList = []
     Object.keys(routers).forEach(perm => {
         if (permKeys.includes(perm) || permKeys.includes('*')) {

@@ -81,6 +81,10 @@ const routes = [
 
     },
     {
+        path: '/messages',
+        redirect: '/inbox/messages'
+    },
+    {
         path: '/login',
         name: 'login',
         component: () => import('@/views/login/index.vue')

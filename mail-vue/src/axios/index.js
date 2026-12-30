@@ -10,10 +10,8 @@ let http = axios.create({
 
 http.interceptors.request.use(config => {
     const { lang } = useSettingStore();
-    const token = localStorage.getItem('token');
-    if (token) {
-        config.headers.Authorization = token
-    }
+    const token = localStorage.getItem('token')
+    if (token) config.headers.Authorization = token
     config.headers['accept-language'] = lang
     return config
 })

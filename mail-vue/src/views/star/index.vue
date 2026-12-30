@@ -3,7 +3,7 @@
                :search-params="search.searchParams"
                :allow-star="false"
                :cancel-success="cancelStar"
-               :getEmailList="starList"
+               :getEmailList="getEmailList"
                :emailDelete="emailDelete"
                :email-read="emailRead"
                show-unread

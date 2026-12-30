@@ -67,7 +67,7 @@
             <ShadowHtml class="shadow-html" :html="formatImage(email.content)" v-if="email.content" />
             <pre v-else class="email-text" >{{email.text}}</pre>
           </el-scrollbar>
-          <div class="att" v-if="email.attList.length > 0">
+          <div class="att" v-if="email.attList?.length > 0">
             <div class="att-title">
               <span>{{$t('attachments')}}</span>
               <span>{{$t('attCount',{total: email.attList.length})}}</span>
@@ -127,6 +127,7 @@ import {allEmailDelete} from "@/request/all-email.js";
 import {useUiStore} from "@/store/ui.js";
 import {useI18n} from "vue-i18n";
 import {EmailUnreadEnum} from "@/enums/email-enum.js";
+const { t } = useI18n()
 
 const uiStore = useUiStore();
 const settingStore = useSettingStore();
@@ -141,7 +142,6 @@ let senderResizeObserver = null
 const showPreview = ref(false)
 const srcList = reactive([])
 
-const { t } = useI18n()
 
 const summary = computed(() => emailStore.contentData.email)
 const admin = route.params.mailbox === 'all-mail'
@@ -199,9 +199,10 @@ const sentViaEmail = computed(() => {
   if (!raw) return ''
   const matched = raw.match(/<([^>]+)>/)
   const address = (matched ? matched[1] : raw).trim()
-  if (!address || address.toLowerCase() === String(email.sendEmail || '').trim().toLowerCase()) return ''
+  if (!address || address.toLowerCase() === String(email.value.sendEmail || '').trim().toLowerCase()) return ''
   return address
 })
+
 watch(() => accountStore.currentAccountId, () => {
   handleBack()
 })
@@ -246,6 +247,15 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown);
   senderResizeObserver?.disconnect()
 })
+
+function handleKeyDown(event) {
+  if (event.key !== 'Escape') return;
+  if (showPreview.value) return;
+  if (document.querySelector('.el-message-box')) return;
+  const writeBox = document.querySelector('.write-box');
+  if (writeBox && writeBox.offsetParent !== null) return;
+  handleBack();
+}
 
 function openReply() {
   if (!detail.value) return
@@ -335,7 +345,7 @@ function handleDelete() {
 }
 
 .header-actions {
-  padding: 9px 15px;
+  padding: 9px 15px 9px;
   display: flex;
   align-items: center;
   gap: 22px;
@@ -497,10 +507,28 @@ function handleDelete() {
           color: #5e5e5e;
           display: flex;
           flex-wrap: wrap;
-        }
+          align-items: center;
+          column-gap: 6px;
 
-        .send-name-title {
-          padding-right: 5px;
+          .send-email {
+            max-width: 100%;
+            overflow-wrap: anywhere;
+          }
+
+          &.is-wrapped {
+            .send-name-title {
+              order: 1;
+            }
+
+            .sent-via {
+              order: 2;
+            }
+
+            .send-email {
+              order: 3;
+              flex-basis: 100%;
+            }
+          }
         }
       }
 

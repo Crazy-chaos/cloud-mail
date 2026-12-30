@@ -6,7 +6,6 @@
                :emailDelete="emailDelete"
                :star-add="starAdd"
                :star-cancel="starCancel"
-               :time-sort="params.timeSort"
                :email-read="emailRead"
                :show-unread="true"
                :search-params="emailStore.searchParams"
@@ -14,13 +13,6 @@
                @jump="jumpContent"
                @refresh-success="onRefreshSuccess"
   >
-    <template #first>
-      <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-down-outline"
-            v-if="params.timeSort === 0" width="28" height="28"/>
-      <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-up-outline" v-else
-            width="28" height="28"/>
-    </template>
-
   </emailScroll>
 </template>
 
@@ -31,11 +23,9 @@ import {useSettingStore} from "@/store/setting.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {emailList, emailDelete, emailLatest, emailRead} from "@/request/email.js";
 import {starAdd, starCancel} from "@/request/star.js";
-import {defineOptions, h, onBeforeUnmount, onMounted, reactive, ref, watch} from "vue";
+import {defineOptions, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import {sleep} from "@/utils/time-utils.js";
 import router from "@/router/index.js";
-import {Icon} from "@iconify/vue";
-import { useRoute } from 'vue-router'
 import {
   inboxWs,
   isAutoRefreshEnabled,
@@ -49,9 +39,6 @@ const emailStore = useEmailStore();
 const accountStore = useAccountStore();
 const settingStore = useSettingStore();
 const scroll = ref({})
-const params = reactive({
-  timeSort: 0,
-})
 const existIds = new Set();
 let pullTimer = null
 
@@ -77,10 +64,13 @@ watch(() => accountStore.currentAccountId, () => {
   scroll.value.refreshList();
 })
 
-function changeTimeSort() {
-  params.timeSort = params.timeSort ? 0 : 1
-  scroll.value.refreshList();
-}
+watch(
+  () => emailStore.searchParams,
+  () => {
+    scroll.value.refreshList()
+  },
+  {deep: true}
+)
 
 watch(() => settingStore.settings.autoRefresh, () => {
   inboxWs.sync()
@@ -96,7 +86,7 @@ function jumpContent(email) {
   emailStore.contentData.showUnread = true
   emailStore.contentData.showStar = true
   emailStore.contentData.showReply = true
-  router.push('/message')
+  router.push({name: 'content', params: {mailbox: 'inbox'}})
 }
 
 // 推送到达：非「全部收取」时忽略其它账号的信。

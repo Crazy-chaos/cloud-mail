@@ -136,7 +136,7 @@ export const useEmailStore = defineStore('email', {
                 if (detail) Object.assign(detail, changes)
             }
             if (this.contentData.email?.emailId === emailId) Object.assign(this.contentData.email, changes)
-            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.trashScroll, ...Object.values(this.folderScrolls)]
+            const scrolls = [this.emailScroll, this.starScroll, this.sendScroll, this.trashScroll, ...Object.values(this.folderScrolls || {})]
             for (const scroll of scrolls) {
                 const list = scroll?.emailList
                 if (!list?.length) continue
