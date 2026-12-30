@@ -1,4 +1,3 @@
-import cache from '../infra/cache';
 import BizError from '../error/biz-error';
 import constant from '../const/constant';
 import jwtUtils from '../utils/jwt-utils';
@@ -6,8 +5,6 @@ import KvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import userService from '../service/user-service';
 import permService from '../service/perm-service';
-import loginService from '../service/login-service';
-import settingService from '../service/setting-service';
 import { t } from '../i18n/i18n';
 import app from '../hono/hono';
 
@@ -17,6 +14,8 @@ const exclude = [
 	'/oss',
 	'/setting/websiteConfig',
 	'/webhooks',
+	'/init',
+	'/public/genToken',
 	'/telegram',
 	'/test',
 	'/oauth',
@@ -29,11 +28,9 @@ const exclude = [
 const requirePerms = [
 	'/email/send',
 	'/email/delete',
-	'/email/trashDelete',
 	'/account/list',
 	'/account/delete',
 	'/account/add',
-	'/folder/add',
 	'/my/delete',
 	'/analysis/echarts',
 	'/role/add',
@@ -42,7 +39,7 @@ const requirePerms = [
 	'/role/tree',
 	'/role/set',
 	'/role/setDefault',
-	'/allEmail/list', '/allEmail/message',
+	'/allEmail/list',
 	'/allEmail/delete',
 	'/allEmail/batchDelete',
 	'/allEmail/latest',
@@ -76,10 +73,9 @@ const requirePerms = [
 ];
 
 const premKey = {
-	'email:delete': ['/email/delete', '/email/trashDelete'],
+	'email:delete': ['/email/delete'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
-	'folder:add': ['/folder/add'],
 	'account:query': ['/account/list'],
 	'account:delete': ['/account/delete'],
 	'my:delete': ['/my/delete'],
@@ -94,7 +90,7 @@ const premKey = {
 	'user:set-status': ['/user/setStatus', '/user/restore'],
 	'user:set-type': ['/user/setType'],
 	'user:delete': ['/user/delete','/user/deleteAccount'],
-	'all-email:query': ['/allEmail/list', '/allEmail/message','/allEmail/latest'],
+	'all-email:query': ['/allEmail/list','/allEmail/latest'],
 	'all-email:delete': ['/allEmail/delete','/allEmail/batchDelete'],
 	'setting:query': ['/setting/query'],
 	'setting:set': ['/setting/set', '/setting/setBackground','/setting/deleteBackground','/setting/setBlacklist', '/setting/saveProfile'],
@@ -110,8 +106,6 @@ const premKey = {
 };
 
 app.use('*', async (c, next) => {
-
-	await settingService.query(c);
 
 	const path = c.req.path;
 	if (c.req.method === 'GET' && path.startsWith('/blog/comment')) {
@@ -147,7 +141,7 @@ app.use('*', async (c, next) => {
 			try {
 				const result = await jwtUtils.verifyToken(c, jwt);
 				if (result) {
-					const authInfo = await cache(c).get(KvConst.AUTH_INFO + result.userId, { type: 'json' });
+					const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + result.userId, { type: 'json' });
 					if (authInfo && authInfo.tokens.includes(result.token)) {
 						c.set('user', authInfo.user);
 					}
@@ -172,8 +166,7 @@ app.use('*', async (c, next) => {
 	}
 
 	const { userId, token } = result;
-	const needsPerms = requirePerms.some(prefix => path.startsWith(prefix));
-	const { authInfo, permKeys } = await loginService.getAuthInfo(c, userId, needsPerms);
+	const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
 
 	if (!authInfo) {
 		throw new BizError(t('authExpired'), 401);
@@ -183,7 +176,14 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
-	if (needsPerms) {
+	const permIndex = requirePerms.findIndex(item => {
+		return path.startsWith(item);
+	});
+
+	if (permIndex > -1) {
+
+		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
+
 		const userPaths = permKeyToPaths(permKeys);
 
 		const userPermIndex = userPaths.findIndex(item => {
@@ -202,7 +202,7 @@ app.use('*', async (c, next) => {
 	if (!nowTime.isSame(refreshTime)) {
 		authInfo.refreshTime = dayjs().toISOString();
 		await userService.updateUserInfo(c, authInfo.user.userId);
-		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
 	c.set('user',authInfo.user)
