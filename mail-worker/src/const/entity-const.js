@@ -1,3 +1,5 @@
+import verifyRecordService from '../service/verify-record-service';
+
 export const userConst = {
 	status: {
 		NORMAL: 0,
@@ -34,7 +36,6 @@ export const permConst = {
 }
 
 export const emailConst = {
-	TRASH: 2,
 	type: {
 		SEND: 1,
 		RECEIVE: 0
@@ -46,6 +47,7 @@ export const emailConst = {
 		BOUNCED: 3,
 		COMPLAINED: 4,
 		DELAYED: 5,
+		SAVING: 6,
 		NOONE: 7,
 		FAILED: 8
 	},
@@ -97,11 +99,6 @@ export const settingConst = {
 		CLOSE: 1,
 		COUNT: 2,
 	},
-	loginVerify: {
-		OPEN: 0,
-		CLOSE: 1,
-		COUNT: 2,
-	},
 	addEmailVerify: {
 		OPEN: 0,
 		CLOSE: 1,
@@ -144,7 +141,6 @@ export const settingConst = {
 export const verifyRecordType = {
 	REG: 0,
 	ADD: 1,
-	LOGIN: 2,
 }
 
 

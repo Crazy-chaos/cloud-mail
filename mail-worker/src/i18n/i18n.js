@@ -4,7 +4,7 @@ import en from './en.js'
 import app from '../hono/hono';
 
 app.use('*', async (c, next) => {
-	const lang = c.req.header('accept-language')?.split('-')[0] || 'en'
+	const lang = c.req.header('accept-language')?.split('-')[0]
 	i18next.init({
 		lng: lang,
 	});
@@ -21,7 +21,7 @@ const resources = {
 };
 
 i18next.init({
-	fallbackLng: 'en',
+	fallbackLng: 'zh',
 	resources,
 });
 

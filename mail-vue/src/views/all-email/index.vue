@@ -15,23 +15,21 @@
                  @jump="jumpContent"
                  @refresh-success="onRefreshSuccess"
                  @right-search="rightSearch"
-                 :search-params="allEmailStore.searchParams"
+                 :highlight-text="allEmailStore.searchParams.text"
                  :type="'all-email'"
 
     >
       <template #first>
-        <ActionTip :label="t('clearEmail')">
-          <Icon class="icon" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
-        </ActionTip>
+        <Icon class="icon" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
       </template>
     </emailScroll>
     <el-dialog v-model="showBathDelete" :title="$t('clearEmail')" width="335"
                @closed="closedClear">
       <div class="clear-email">
-        <el-input v-model="clearParams.sendName" :placeholder="$t('sender')" @keyup.enter="batchDelete"/>
-        <el-input v-model="clearParams.subject" :placeholder="$t('subject')" @keyup.enter="batchDelete"/>
-        <el-input v-model="clearParams.sendEmail" :placeholder="$t('sendEmailAddress')" @keyup.enter="batchDelete"/>
-        <el-input v-model="clearParams.toEmail" :placeholder="$t('toEmail')" @keyup.enter="batchDelete"/>
+        <el-input v-model="clearParams.sendName" :placeholder="$t('sender')"/>
+        <el-input v-model="clearParams.subject" :placeholder="$t('subject')"/>
+        <el-input v-model="clearParams.sendEmail" :placeholder="$t('sendEmailAddress')"/>
+        <el-input v-model="clearParams.toEmail" :placeholder="$t('toEmail')"/>
         <el-date-picker popper-class="my-date-picker"
                         v-model="clearTime"
                         type="daterange"
@@ -54,8 +52,6 @@
 </template>
 
 <script setup>
-import ActionTip from '@/components/email-scroll/action-tip.vue'
-import {trimMailSearch} from '@/utils/mail-search.js'
 import {starAdd, starCancel} from "@/request/star.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {defineOptions, reactive, ref, watch, onMounted, onBeforeUnmount} from "vue";
@@ -158,8 +154,6 @@ function openBathDelete() {
 
 function batchDelete() {
 
-  if (clearLoading.value) return
-
   if (clearTime.value) {
     clearParams.startTime = toUtc(clearTime.value[0]).format("YYYY-MM-DD HH:mm:ss")
     clearParams.endTime = toUtc(clearTime.value[1]).add(1, 'day').format("YYYY-MM-DD HH:mm:ss")
@@ -195,9 +189,9 @@ function batchDelete() {
 }
 
 function rightSearch(type, value) {
-  const typeMap = {name: 'sender', user: 'user', account: 'account', subject: 'subject'}
+  const typeMap = {name: 'sender', user: 'user', account: 'account'}
   allEmailStore.setSearchParams({
-    text: trimMailSearch(value),
+    text: value || '',
     type: typeMap[type] || 'subject',
     startDate: '',
     endDate: '',
@@ -205,26 +199,27 @@ function rightSearch(type, value) {
 }
 
 function jumpContent(email) {
-  emailStore.contentData.email = { ...email }
+  emailStore.contentData.email = email
   emailStore.contentData.delType = 'physics'
   emailStore.contentData.showStar = false
   emailStore.contentData.showReply = false
-  router.push({name: 'content', params: {mailbox: 'all-mail'}})
+  router.push({name: 'content'})
 }
 
 
 function getEmailList(emailId, size) {
   const search = allEmailStore.searchParams
-  return allEmailList({
+  return emailStore.fetchList(full => allEmailList({
     emailId,
     size,
+    full,
     timeSort: params.timeSort,
     type: search.status || 'all',
     text: search.text,
     searchType: search.type,
     startDate: search.startDate,
     endDate: search.endDate,
-  })
+  }))
 }
 
 // 短时间多条推送合并成一次补拉。
@@ -267,6 +262,8 @@ async function pullLatest() {
     if (params.timeSort !== curTimeSort || allEmailStore.searchParams.status !== curStatus) {
       return
     }
+
+    emailStore.applyFullList(list)
 
     for (let email of list) {
       sysEmailScroll.value.addItem(email)

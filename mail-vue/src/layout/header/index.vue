@@ -1,10 +1,10 @@
 <template>
-  <div class="header" :class="{ 'account-show': accountPanelShow, 'folder-header': currentFolder }">
+  <div class="header" :class="!hasPerm('email:send') ? 'not-send' : ''">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
+      <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
     </div>
-    <div class="writer-box">
+    <div v-perm="'email:send'" class="writer-box">
       <el-button
         class="writer"
         size="default"
@@ -20,38 +20,45 @@
       v-if="showInboxSearch"
       :store="emailStore"
       :search-options="inboxSearchOptions"
+      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('email')"
       @reset="returnToList('email')"
     />
     <email-search
       v-else-if="showSentSearch"
       :store="sendStore"
-      :search-options="mixedSearchOptions"
+      :search-options="sentSearchOptions"
+      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('send')"
       @reset="returnToList('send')"
     />
-    <email-search
-      v-else-if="mailboxSearch"
-      :key="mailboxSearch.key"
-      :store="mailboxSearch.store"
-      :search-options="mixedSearchOptions"
-      @search="returnToList(mailboxSearch.route)"
-      @reset="returnToList(mailboxSearch.route)"
-    />
     <all-email-search
       v-else-if="showAllMailSearch"
+      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('all-email')"
       @reset="returnToList('all-email')"
     />
     <div class="toolbar">
-      <el-dropdown
-        ref="userDropdownRef"
-        trigger="click"
-        :teleported="false"
-        popper-class="detail-dropdown"
-        @visible-change="userCardVisible = $event"
+      <div v-if="uiStore.dark" class="sun-icon icon-item" @click="openDark($event)">
+        <Icon icon="mingcute:sun-fill"/>
+      </div>
+      <div v-else class="dark-icon icon-item" @click="openDark($event)">
+        <Icon icon="solar:moon-linear"/>
+      </div>
+      <div class="notice icon-item" @click="openNotice">
+        <Icon icon="streamline-plump:announcement-megaphone"/>
+      </div>
+      <el-button
+          class="logout-shortcut"
+          text
+          :loading="logoutLoading"
+          :title="$t('logOut')"
+          @click="clickLogout"
       >
-        <div class="avatar">
+        <Icon v-if="!logoutLoading" icon="material-symbols:logout-rounded"/>
+      </el-button>
+      <el-dropdown ref="userinfoRef" @visible-change="e => userInfoShow = e" :teleported="false" popper-class="detail-dropdown">
+        <div class="avatar" @click="userInfoHide" >
           <div class="avatar-text">
             <div>{{ formatName(userStore.user.email) }}</div>
           </div>
@@ -79,7 +86,8 @@
               <div>
                 <div>
                   <span v-if="sendCount" style="margin-right: 5px">{{ sendCount }}</span>
-                  <el-tag>{{ sendType }}</el-tag>
+                  <el-tag v-if="!hasPerm('email:send')">{{ sendType }}</el-tag>
+                  <el-tag v-else>{{ sendType }}</el-tag>
                 </div>
                 <div>
                   <el-tag v-if="settingStore.settings.manyEmail || settingStore.settings.addEmail">
@@ -110,7 +118,7 @@ import {Icon} from "@iconify/vue";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
 import {useRoute} from "vue-router";
-import {computed, onBeforeUnmount, onMounted, ref} from "vue";
+import {computed, ref} from "vue";
 import {useSettingStore} from "@/store/setting.js";
 import {hasPerm} from "@/perm/perm.js"
 import {useI18n} from "vue-i18n";
@@ -118,7 +126,6 @@ import {setExtend} from "@/utils/day.js"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email.js'
-import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
 import {useSendStore} from '@/store/send.js'
 
 const {t} = useI18n();
@@ -126,10 +133,11 @@ const route = useRoute();
 const settingStore = useSettingStore();
 const userStore = useUserStore();
 const uiStore = useUiStore();
-const emailStore = useEmailStore()
-const sendStore = useSendStore()
-const currentFolder = useCurrentFolder()
+const emailStore = useEmailStore();
+const sendStore = useSendStore();
 const logoutLoading = ref(false)
+const userInfoShow = ref(false)
+const userinfoRef = ref({})
 const userDropdownRef = ref(null)
 const userCardVisible = ref(false)
 const outsidePointerEvents = ['mousedown', 'pointerup', 'mouseup', 'click', 'pointercancel']
@@ -140,29 +148,12 @@ const inboxSearchOptions = computed(() => [
   {label: t('sender'), type: 'sender'},
   {label: t('searchSenderAddress'), type: 'senderAddress'},
 ])
-const mixedSearchOptions = computed(() => [
-  ...inboxSearchOptions.value,
+const sentSearchOptions = computed(() => [
+  {label: t('subject'), type: 'subject'},
+  {label: t('searchSummaryContent'), type: 'content'},
   {label: t('searchRecipientAddress'), type: 'recipientAddress'},
 ])
-const mailboxSearch = computed(() => {
-  let key, target
-  if (route.name === 'draft') {
-    key = 'draft'
-  } else if (route.name === 'star' || isMailboxDetail('starred')) {
-    key = 'star'
-  } else if (route.name === 'trash' || isMailboxDetail('trash')) {
-    key = 'trash'
-  } else {
-    const folder = isMailboxDetail('folder')
-      ? emailStore.folders.find(item => item.folderId === emailStore.contentData.email?.folderId)
-      : currentFolder.value
-    if (!folder) return null
-    key = 'folder:' + folder.folderId
-    target = folderRoute(folder.name)
-  }
-  return {key, route: target ?? {name: key}, store: emailStore.mailboxSearch(key)}
-})
-const accountPanelShow = computed(() => uiStore.accountShow && settingStore.settings.manyEmail === 0 && hasPerm('account:query'))
+const accountPanelShow = computed(() => uiStore.accountShow && hasPerm('account:query'))
 const showInboxSearch = computed(() =>
   route.meta.name === 'email' || isMailboxDetail('inbox')
 )
@@ -177,9 +168,9 @@ function isMailboxDetail(mailbox) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
 }
 
-function returnToList(target) {
+function returnToList(listName) {
   if (route.meta.name !== 'content') return
-  router.push(typeof target === 'string' ? {name: target} : target)
+  router.push({name: listName})
 }
 
 const accountCount = computed(() => {
@@ -188,12 +179,16 @@ const accountCount = computed(() => {
 
 const sendType = computed(() => {
 
-  if (!userStore.canSendEmail) {
+  if (settingStore.settings.send === 1) {
+    return t('disabled')
+  }
+
+  if (!hasPerm('email:send')) {
     return t('unauthorized')
   }
 
-  if (settingStore.settings.send === 1) {
-    return t('disabled')
+  if (userStore.user.role.sendType === 'ban') {
+    return t('sendBanned')
   }
 
   if (userStore.user.role.sendType === 'internal') {
@@ -216,7 +211,11 @@ const sendType = computed(() => {
 const sendCount = computed(() => {
 
 
-  if (!userStore.canSendEmail) {
+  if (!hasPerm('email:send')) {
+    return null
+  }
+
+  if (userStore.user.role.sendType === 'ban') {
     return null
   }
 
@@ -234,6 +233,14 @@ const sendCount = computed(() => {
 
   return userStore.user.sendCount + '/' + userStore.user.role.sendCount
 })
+
+function userInfoHide(e) {
+    if (userInfoShow.value) {
+        userinfoRef.value.handleClose()
+    } else {
+        userinfoRef.value.handleOpen()
+    }
+}
 
 async function copyEmail(email) {
   try {
@@ -258,6 +265,51 @@ function changeLang(lang) {
   settingStore.lang = lang
 }
 
+function openNotice() {
+  uiStore.showNotice()
+}
+
+function openDark(e) {
+
+  const nextIsDark = !uiStore.dark
+  const root = document.documentElement
+
+  if (!document.startViewTransition) {
+    switchDark(nextIsDark, root);
+    return
+  }
+
+  const x = e.clientX
+  const y = e.clientY
+
+  const maxX = Math.max(x, window.innerWidth - x)
+  const maxY = Math.max(y, window.innerHeight - y)
+  const endRadius = Math.hypot(maxX, maxY)
+
+  // 标记切换目标，供 CSS 选择器使用
+  root.setAttribute('data-theme-to', nextIsDark ? 'dark' : 'light')
+  root.style.setProperty('--vt-x', `${x}px`)
+  root.style.setProperty('--vt-y', `${y}px`)
+  root.style.setProperty('--vt-end-radius', `${endRadius + 10}px`)
+
+  const transition = document.startViewTransition(() => {
+    switchDark(nextIsDark, root);
+  })
+
+  transition.finished.finally(() => {
+    // 清理标记
+    root.removeAttribute('data-theme-to')
+  })
+}
+
+function switchDark(nextIsDark, root) {
+  root.setAttribute('class', nextIsDark ? 'dark' : '')
+  const metaTag = document.getElementById('theme-color-meta');
+  const isMobile =  !window.matchMedia("(pointer: fine) and (hover: hover)").matches;
+  metaTag.setAttribute('content', nextIsDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#FFFFFF' : '#F1F1F1'));
+  uiStore.dark = nextIsDark
+}
+
 function openSend() {
   uiStore.writerRef.open()
 }
@@ -279,47 +331,6 @@ function clickLogout() {
 function formatName(email) {
   return email[0]?.toUpperCase() || ''
 }
-
-function isInsideUserCard(target) {
-  const element = target instanceof Element ? target : target?.parentElement
-  if (!(element instanceof Element)) return false
-  if (userDropdownRef.value?.$el?.contains(element)) return true
-  return !!element.closest('.detail-dropdown')
-}
-
-function handleUserCardPointerDown(event) {
-  blockOutsideClick = userCardVisible.value && !isInsideUserCard(event.target)
-  if (!blockOutsideClick) return
-
-  event.preventDefault()
-  event.stopPropagation()
-  userDropdownRef.value?.handleClose()
-}
-
-function handleUserCardPointerEvent(event) {
-  if (!blockOutsideClick) return
-  event.preventDefault()
-  event.stopPropagation()
-  if (event.type === 'pointerup' || event.type === 'pointercancel') {
-    setTimeout(() => {
-      blockOutsideClick = false
-    })
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('pointerdown', handleUserCardPointerDown, true)
-  outsidePointerEvents.forEach(type => {
-    document.addEventListener(type, handleUserCardPointerEvent, true)
-  })
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', handleUserCardPointerDown, true)
-  outsidePointerEvents.forEach(type => {
-    document.removeEventListener(type, handleUserCardPointerEvent, true)
-  })
-})
 
 </script>
 <style>
@@ -428,48 +439,11 @@ onBeforeUnmount(() => {
   display: grid;
   height: 100%;
   gap: 10px;
+  grid-template-columns: auto auto 1fr;
+}
+
+.header.not-send {
   grid-template-columns: auto 1fr;
-  position: relative;
-}
-
-@media (min-width: 768px) {
-  .header {
-    --panel-offset: 0px;
-    --subject-offset: var(--mail-checkbox-width);
-    --search-left: max(160px, calc(var(--panel-offset) + var(--subject-offset)));
-  }
-
-  .header.account-show {
-    --panel-offset: var(--account-panel-width);
-  }
-
-  .email-search,
-  .all-email-search {
-    position: absolute;
-    left: var(--search-left);
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 10;
-    height: 36px;
-    width: 450px;
-    max-width: calc(100% - var(--search-left) - 80px);
-
-    @media (max-width: 1080px) {
-      width: 400px;
-    }
-  }
-
-  .folder-header {
-    grid-template-columns: calc(var(--search-left) - 12px) 1fr;
-  }
-}
-
-@media (min-width: 1367px) {
-  .header {
-    --subject-offset: calc(var(--mail-checkbox-width) + var(--mail-star-width) + var(--mail-sender-width) + var(--mail-subject-padding) - 3px);
-  }
-}
-
 @media (max-width: 767px) {
   .header {
     display: flex;
@@ -487,30 +461,28 @@ onBeforeUnmount(() => {
 }
 
 .writer-box {
-  display: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 5px;
 
-  @media (max-width: 767px) {
-    cursor: pointer;
+  .writer {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: #ffffff;
+    background: linear-gradient(135deg, #ff9a9e, #ffb199);
+    box-shadow: 0 4px 10px rgba(255, 121, 198, 0.4);
+    transition: all 0.3s ease;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-left: 0;
-    flex-shrink: 0;
 
-    .writer {
-      width: 32px;
-      height: 32px;
-      padding: 0;
-      border: none;
-      background: transparent;
-      box-shadow: none;
-      --el-button-bg-color: transparent;
-      --el-button-border-color: transparent;
-      --el-button-hover-bg-color: transparent;
-      --el-button-hover-border-color: transparent;
-      --el-button-active-bg-color: transparent;
-      --el-button-active-border-color: transparent;
-      --el-button-outline-color: transparent;
+    .writer-text {
+      margin-left: 15px;
+      font-size: 14px;
+      font-weight: bold;;
     }
   }
 }
@@ -523,7 +495,6 @@ onBeforeUnmount(() => {
 }
 
 .breadcrumb-item {
-  min-width: 0;
   font-weight: bold;
   font-size: 14px;
   color: var(--el-text-color-primary);
@@ -535,7 +506,6 @@ onBeforeUnmount(() => {
 .toolbar {
   display: flex;
   justify-content: end;
-  align-items: center;
   gap: 15px;
   @media (max-width: 767px) {
     gap: 10px;
@@ -556,17 +526,44 @@ onBeforeUnmount(() => {
     background: var(--base-fill);
   }
 
+  .notice {
+    font-size: 22px;
+    margin-right: 4px;
+  }
+
+  .logout-shortcut {
+    align-self: center;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    padding: 0;
+    border-radius: 4px;
+    color: var(--el-text-color-primary);
+    font-size: 20px;
+  }
+
+  .logout-shortcut:hover {
+    background: var(--base-fill);
+  }
+
+  .dark-icon {
+    font-size: 20px;
+  }
+
+  .sun-icon {
+    font-size: 24px;
+  }
+
   .avatar {
     display: flex;
     align-items: center;
     cursor: pointer;
 
     .avatar-text {
-      box-sizing: border-box;
       background: var(--el-bg-color);
       color: var(--el-text-color-primary);
-      height: 32px;
-      width: 32px;
+      height: 30px;
+      width: 30px;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -581,6 +578,8 @@ onBeforeUnmount(() => {
       bottom: 10px;
     }
   }
+
+}
 
 }
 

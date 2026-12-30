@@ -2,10 +2,10 @@ import {useSettingStore} from "@/store/setting.js";
 export function cvtR2Url(key) {
 
     if (!key) {
-        return ''
+        return + 'https://' + ''
     }
 
-    if (key.startsWith('https://') || key.startsWith('http://')) {
+    if (key.startsWith('https://')) {
         return key
     }
 
@@ -13,9 +13,8 @@ export function cvtR2Url(key) {
 
     let domain = settings.r2Domain
 
-    // No public CDN domain: serve via this site's /attachments|/static|/oss proxy
     if (!domain) {
-        return '/' + String(key).replace(/^\//, '')
+        return key;
     }
 
     if (!domain.startsWith('http')) {

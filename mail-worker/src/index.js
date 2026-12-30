@@ -1,4 +1,3 @@
-import cache from './infra/cache';
 import app from './hono/webs';
 import { email } from './email/email';
 import userService from './service/user-service';
@@ -21,9 +20,9 @@ export default {
 			return handleWsUpgrade(req, env);
 		}
 
-		// 邮件图片代理：验证邮件正文包含目标 URL 后，由 Worker 代拉图片。
+		// 邮件图片代理：公开接口，img 无法带 JWT，由 Worker 代拉外链图，避免泄露用户 IP。
 		if (url.pathname === '/proxy') {
-			return proxyService.fetchImage({ env }, url.searchParams);
+			return proxyService.fetchImage(url.searchParams.get('url'));
 		}
 
 		if (url.pathname.startsWith('/api/')) {
@@ -48,11 +47,9 @@ export default {
 			return;
 		}
 
-		await cache({ env }).clearExpired();
 		await verifyRecordService.clearRecord({ env })
 		await userService.resetDaySendCount({ env })
-		await emailService.autoClean({ env })
-		await analysisService.refreshEchartsCache({ env })
+		await emailService.completeReceiveAll({ env })
 		await oauthService.clearNoBindOathUser({ env })
 		await analysisService.refreshEchartsCache({ env })
 	},

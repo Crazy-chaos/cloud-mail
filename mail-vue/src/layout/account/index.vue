@@ -18,11 +18,13 @@
             </div>
             <div class="settings" @click.stop>
               <Icon icon="fluent-color:clipboard-24" width="22" height="22" @click.stop="copyAccount(item.email)"/>
-              <el-dropdown>
+              <Icon icon="fluent:settings-24-filled" width="21" height="21" color="#909399"
+                    v-if="showNullSetting(item)"/>
+              <el-dropdown v-else>
                 <Icon icon="fluent:settings-24-filled" width="21" height="21" color="#909399"/>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item @click="openSetName(item)">{{ $t('changeSender') }}</el-dropdown-item>
+                    <el-dropdown-item v-if="hasPerm('email:send')" @click="openSetName(item)">{{ $t('rename') }}</el-dropdown-item>
                     <el-dropdown-item v-if="item.accountId !== userStore.user.account.accountId" @click="setAsTop(item, index)">{{ $t('pin') }}</el-dropdown-item>
                     <el-dropdown-item v-if="item.accountId !== userStore.user.account.accountId && hasPerm('account:delete')"
                                       @click="remove(item)">{{ $t('delete') }}
@@ -75,7 +77,7 @@
     </el-scrollbar>
     <el-dialog v-model="showAdd" :title="$t('addAccount')">
       <div class="container">
-        <el-input v-model="addForm.email" ref="addRef" type="text" :placeholder="$t('emailAccount')" autocomplete="off" @keyup.enter="submit">
+        <el-input v-model="addForm.email" ref="addRef" type="text" :placeholder="$t('emailAccount')" autocomplete="off">
           <template #append>
             <div @click.stop="openSelect">
               <el-select
@@ -103,20 +105,18 @@
         </el-button>
       </div>
       <div
-          ref="turnstileContainer"
-          :key="turnstileContainerKey"
           class="add-email-turnstile"
           :class="verifyShow ? 'turnstile-show' : 'turnstile-hide'"
           :data-sitekey="settingStore.settings.siteKey"
           data-callback="onTurnstileSuccess"
           data-error-callback="onTurnstileError"
       >
-        <span style="font-size: 12px;color: #F56C6C" v-if="botJsError">{{ $t('verifyModuleFailed', {action: $t('add')}) }}</span>
+        <span style="font-size: 12px;color: #F56C6C" v-if="botJsError">{{ $t('verifyModuleFailed') }}</span>
       </div>
     </el-dialog>
-    <el-dialog v-model="setNameShow" :title="$t('changeSender')">
+    <el-dialog v-model="setNameShow" :title="$t('changeUserName')">
       <div class="container">
-        <el-input v-model="accountName" type="text" :placeholder="$t('sender')" autocomplete="off" @keyup.enter="setName">
+        <el-input v-model="accountName" type="text" :placeholder="$t('username')" autocomplete="off">
         </el-input>
         <el-button class="btn" type="primary" @click="setName" :loading="setNameLoading"
         >{{ $t('save') }}
@@ -145,7 +145,6 @@ import {useUserStore} from "@/store/user.js";
 import {hasPerm} from "@/perm/perm.js"
 import {useI18n} from "vue-i18n";
 import {AccountAllReceiveEnum} from "@/enums/account-enum.js";
-import {reloadTurnstileScript} from "@/utils/turnstile-script.js";
 
 const {t} = useI18n();
 const userStore = useUserStore();
@@ -170,9 +169,6 @@ let turnstileId = null
 const botJsError = ref(false)
 let verifyToken = ''
 let verifyErrorCount = 0
-let turnstileRecoveryAttempted = false
-const turnstileContainer = ref(null)
-const turnstileContainerKey = ref(0)
 let first = true
 const addForm = reactive({
   email: '',
@@ -189,6 +185,10 @@ if (hasPerm('account:query')) {
   getAccountList()
 }
 
+watch(() => accountStore.changeUserAccountName, () => {
+  accounts[0].name = accountStore.changeUserAccountName
+})
+
 watch(() => settingStore.domainList, (list) => {
   if (!addForm.suffix && list.length > 0) {
     addForm.suffix = list[0]
@@ -198,26 +198,6 @@ watch(() => settingStore.domainList, (list) => {
 
 const openSelect = () => {
   mySelect.value.toggleMenu()
-}
-
-async function recoverTurnstile() {
-  if (turnstileRecoveryAttempted) return
-  turnstileRecoveryAttempted = true
-  botJsError.value = false
-  verifyToken = ''
-  turnstileId = null
-  turnstileContainerKey.value++
-  try {
-    const api = await reloadTurnstileScript()
-    await nextTick()
-    if (!showAdd.value || !turnstileContainer.value) return
-    turnstileId = api.render(turnstileContainer.value)
-  } catch (error) {
-    botJsError.value = true
-    console.warn('Turnstile recovery failed', error)
-  } finally {
-    turnstileRecoveryAttempted = false
-  }
 }
 
 window.onTurnstileError = (e) => {
@@ -249,8 +229,6 @@ function getSkeletonRows() {
 
 function setName() {
 
-  if (setNameLoading.value) return
-
   let name = accountName.value
 
   if (name === account.name) {
@@ -260,7 +238,7 @@ function setName() {
 
   if (!name) {
     ElMessage({
-      message: t('emptySenderNameMsg'),
+      message: t('emptyUserNameMsg'),
       type: 'error',
       plain: true,
     })
@@ -306,6 +284,10 @@ function setAllReceive(account) {
   })
 }
 
+
+function showNullSetting(item) {
+  return !hasPerm('email:send') && !(item.accountId !== userStore.user.account.accountId && hasPerm('account:delete'))
+}
 
 function itemBg(accountId) {
   return accountStore.currentAccountId === accountId ? 'item-choose' : ''
@@ -438,8 +420,6 @@ function getAccountList() {
 
 function submit() {
 
-  if (addLoading.value) return
-
   if (!addForm.email) {
     ElMessage({
       message: t('emptyEmailMsg'),
@@ -468,7 +448,6 @@ function submit() {
   }
 
   if (!verifyToken && (settingStore.settings.addEmailVerify === 0 || (settingStore.settings.addEmailVerify === 2 && settingStore.settings.addVerifyOpen))) {
-    if (turnstileRecoveryAttempted) return
     if (!verifyShow.value) {
       verifyShow.value = true
       nextTick(() => {
@@ -478,15 +457,12 @@ function submit() {
           } catch (e) {
             botJsError.value = true
             console.log('人机验证js加载失败')
-            recoverTurnstile()
           }
         } else {
           window.turnstile.reset('.add-email-turnstile')
         }
       })
-    } else if (botJsError.value) {
-      recoverTurnstile()
-    } else {
+    } else if (!botJsError.value) {
       ElMessage({
         message: t('botVerifyMsg'),
         type: "error",
@@ -499,6 +475,7 @@ function submit() {
   addLoading.value = true
   accountAdd(addForm.email + addForm.suffix, verifyToken).then(account => {
     addLoading.value = false
+    showAdd.value = false
     addForm.email = ''
     accounts.push(account)
     verifyToken = ''
@@ -509,7 +486,6 @@ function submit() {
       plain: true
     })
     verifyShow.value = false
-    showAdd.value = false
     userStore.refreshUserInfo()
   }).catch(res => {
     if (res.code === 400) {
@@ -536,7 +512,7 @@ path[fill="#ffdda1"] {
 .account-box {
 
   border-right: 1px solid var(--el-border-color) !important;
-  background-color: var(--el-bg-color);
+  background-color: transparent !important;
   height: 100%;
   overflow: hidden;
 
@@ -554,10 +530,6 @@ path[fill="#ffdda1"] {
 
     .refresh {
       margin-left: 10px;
-    }
-
-    .add + .refresh {
-      margin-left: 11px;
     }
 
     .add {
@@ -599,17 +571,24 @@ path[fill="#ffdda1"] {
   }
 
   .item {
-    background-color: var(--el-bg-color);
-    border-radius: 8px;
-    padding: 10px;
-    margin-bottom: 11px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: 12px;
+    padding: 12px 10px;
+    margin-bottom: 10px;
     margin-left: 10px;
     margin-right: 10px;
     cursor: pointer;
+    transition: var(--spring-transition);
+  
+    &:hover {
+      transform: translateY(-2px) scale(1.02);
+    }
 
     .account {
-      font-weight: 400;
-      font-size: 15px;
+      font-weight: 600;
       margin-bottom: 20px;
       overflow: hidden;
       white-space: nowrap;
@@ -644,7 +623,9 @@ path[fill="#ffdda1"] {
   }
 
   .item-choose {
-    background: var(--choose-account-background);
+    background: rgba(255, 121, 198, 0.4) !important;
+    border-color: rgba(255, 121, 198, 0.8) !important;
+    box-shadow: 0 4px 15px rgba(255, 121, 198, 0.4) !important;
   }
 }
 

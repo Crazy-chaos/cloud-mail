@@ -176,8 +176,13 @@ const accountService = {
 		await orm(c).insert(account).values(list).run();
 	},
 
-	userAccountCountQuery(db, userIds, del = isDel.NORMAL) {
-		return db
+	async physicsDeleteByUserIds(c, userIds) {
+		await emailService.physicsDeleteUserIds(c, userIds);
+		await orm(c).delete(account).where(inArray(account.userId,userIds)).run();
+	},
+
+	async selectUserAccountCountList(c, userIds, del = isDel.NORMAL) {
+		const result = await orm(c)
 			.select({
 				userId: account.userId,
 				count: count(account.accountId)
@@ -187,7 +192,8 @@ const accountService = {
 				inArray(account.userId, userIds),
 				eq(account.isDel, del)
 			))
-			.groupBy(account.userId);
+			.groupBy(account.userId)
+		return result;
 	},
 
 	async countUserAccount(c, userId) {
