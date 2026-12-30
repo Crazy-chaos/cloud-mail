@@ -1,10 +1,10 @@
 <template>
-  <div class="header" :class="!hasPerm('email:send') ? 'not-send' : ''">
+  <div class="header" :class="{ 'account-show': accountPanelShow, 'folder-header': currentFolder, 'not-send': !hasPerm('email:send') }">
     <div class="header-btn">
       <hanburger @click="changeAside"></hanburger>
-      <span class="breadcrumb-item">{{ $t(route.meta.title) }}</span>
+      <span class="breadcrumb-item">{{ currentFolder?.name || $t(route.meta.title) }}</span>
     </div>
-    <div v-perm="'email:send'" class="writer-box">
+    <div class="writer-box">
       <el-button
         class="writer"
         size="default"
@@ -20,21 +20,26 @@
       v-if="showInboxSearch"
       :store="emailStore"
       :search-options="inboxSearchOptions"
-      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('email')"
       @reset="returnToList('email')"
     />
     <email-search
       v-else-if="showSentSearch"
       :store="sendStore"
-      :search-options="sentSearchOptions"
-      :class="{ 'account-show': accountPanelShow }"
+      :search-options="mixedSearchOptions"
       @search="returnToList('send')"
       @reset="returnToList('send')"
     />
+    <email-search
+      v-else-if="mailboxSearch"
+      :key="mailboxSearch.key"
+      :store="mailboxSearch.store"
+      :search-options="mixedSearchOptions"
+      @search="returnToList(mailboxSearch.route)"
+      @reset="returnToList(mailboxSearch.route)"
+    />
     <all-email-search
       v-else-if="showAllMailSearch"
-      :class="{ 'account-show': accountPanelShow }"
       @search="returnToList('all-email')"
       @reset="returnToList('all-email')"
     />
@@ -86,8 +91,7 @@
               <div>
                 <div>
                   <span v-if="sendCount" style="margin-right: 5px">{{ sendCount }}</span>
-                  <el-tag v-if="!hasPerm('email:send')">{{ sendType }}</el-tag>
-                  <el-tag v-else>{{ sendType }}</el-tag>
+                  <el-tag>{{ sendType }}</el-tag>
                 </div>
                 <div>
                   <el-tag v-if="settingStore.settings.manyEmail || settingStore.settings.addEmail">
@@ -126,6 +130,7 @@ import {setExtend} from "@/utils/day.js"
 import emailSearch from '@/components/email-search/index.vue'
 import allEmailSearch from '@/components/all-email-search/index.vue'
 import {useEmailStore} from '@/store/email.js'
+import {folderRoute, useCurrentFolder} from '@/composables/useCurrentFolder.js'
 import {useSendStore} from '@/store/send.js'
 
 const {t} = useI18n();
@@ -133,8 +138,9 @@ const route = useRoute();
 const settingStore = useSettingStore();
 const userStore = useUserStore();
 const uiStore = useUiStore();
-const emailStore = useEmailStore();
-const sendStore = useSendStore();
+const emailStore = useEmailStore()
+const sendStore = useSendStore()
+const currentFolder = useCurrentFolder()
 const logoutLoading = ref(false)
 const userInfoShow = ref(false)
 const userinfoRef = ref({})
@@ -148,12 +154,29 @@ const inboxSearchOptions = computed(() => [
   {label: t('sender'), type: 'sender'},
   {label: t('searchSenderAddress'), type: 'senderAddress'},
 ])
-const sentSearchOptions = computed(() => [
-  {label: t('subject'), type: 'subject'},
-  {label: t('searchSummaryContent'), type: 'content'},
+const mixedSearchOptions = computed(() => [
+  ...inboxSearchOptions.value,
   {label: t('searchRecipientAddress'), type: 'recipientAddress'},
 ])
-const accountPanelShow = computed(() => uiStore.accountShow && hasPerm('account:query'))
+const mailboxSearch = computed(() => {
+  let key, target
+  if (route.name === 'draft') {
+    key = 'draft'
+  } else if (route.name === 'star' || isMailboxDetail('starred')) {
+    key = 'star'
+  } else if (route.name === 'trash' || isMailboxDetail('trash')) {
+    key = 'trash'
+  } else {
+    const folder = isMailboxDetail('folder')
+      ? emailStore.folders.find(item => item.folderId === emailStore.contentData.email?.folderId)
+      : currentFolder.value
+    if (!folder) return null
+    key = 'folder:' + folder.folderId
+    target = folderRoute(folder.name)
+  }
+  return {key, route: target ?? {name: key}, store: emailStore.mailboxSearch(key)}
+})
+const accountPanelShow = computed(() => uiStore.accountShow && settingStore.settings.manyEmail === 0 && hasPerm('account:query'))
 const showInboxSearch = computed(() =>
   route.meta.name === 'email' || isMailboxDetail('inbox')
 )
@@ -168,9 +191,9 @@ function isMailboxDetail(mailbox) {
   return route.meta.name === 'content' && route.params.mailbox === mailbox
 }
 
-function returnToList(listName) {
+function returnToList(target) {
   if (route.meta.name !== 'content') return
-  router.push({name: listName})
+  router.push(typeof target === 'string' ? {name: target} : target)
 }
 
 const accountCount = computed(() => {
@@ -179,16 +202,12 @@ const accountCount = computed(() => {
 
 const sendType = computed(() => {
 
-  if (settingStore.settings.send === 1) {
-    return t('disabled')
-  }
-
-  if (!hasPerm('email:send')) {
+  if (!userStore.canSendEmail) {
     return t('unauthorized')
   }
 
-  if (userStore.user.role.sendType === 'ban') {
-    return t('sendBanned')
+  if (settingStore.settings.send === 1) {
+    return t('disabled')
   }
 
   if (userStore.user.role.sendType === 'internal') {
@@ -211,11 +230,7 @@ const sendType = computed(() => {
 const sendCount = computed(() => {
 
 
-  if (!hasPerm('email:send')) {
-    return null
-  }
-
-  if (userStore.user.role.sendType === 'ban') {
+  if (!userStore.canSendEmail) {
     return null
   }
 
@@ -444,6 +459,7 @@ function formatName(email) {
 
 .header.not-send {
   grid-template-columns: auto 1fr;
+}
 @media (max-width: 767px) {
   .header {
     display: flex;
@@ -495,6 +511,7 @@ function formatName(email) {
 }
 
 .breadcrumb-item {
+  min-width: 0;
   font-weight: bold;
   font-size: 14px;
   color: var(--el-text-color-primary);
@@ -581,7 +598,6 @@ function formatName(email) {
 
 }
 
-}
 
 .el-tooltip__trigger:first-child:focus-visible {
   outline: unset;

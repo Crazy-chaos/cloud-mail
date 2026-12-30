@@ -1,6 +1,7 @@
 import {useUserStore} from "@/store/user.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useAccountStore} from "@/store/account.js";
+import {useEmailStore} from '@/store/email.js'
 import {loginUserInfo} from "@/request/my.js";
 import {permsToRouter} from "@/perm/perm.js";
 import router from "@/router";
@@ -11,9 +12,8 @@ export async function init() {
     document.title = '\u200B'
 
     const settingStore = useSettingStore();
-    const userStore = useUserStore();
-    const accountStore = useAccountStore();
 
+    // 定制：登录 cookie（Domain=.crazychaos.top）也能鉴权，无 localStorage token 时也尝试拉用户信息
     if (!settingStore.lang) {
         let lang = navigator.language.split('-')[0]
         lang = lang === 'zh' ? lang : 'en'
@@ -22,27 +22,28 @@ export async function init() {
 
     i18n.global.locale.value = settingStore.lang
 
-    let setting = null;
+    const [setting] = await Promise.all([
+        websiteConfig(),
+        initUser().catch(error => console.error(error))
+    ])
+    settingStore.settings = setting
+    settingStore.domainList = setting.domainList
+    document.title = setting.title
+}
 
-    const userPromise = loginUserInfo(true).catch(e => {
-        console.error(e);
-        return null;
-    });
-
-    const [s, user] = await Promise.all([websiteConfig(), userPromise]);
-    setting = s;
-    settingStore.settings = setting;
-    settingStore.domainList = setting.domainList;
-    document.title = setting.title;
-
-    if (user) {
-        accountStore.currentAccountId = user.account.accountId;
-        accountStore.currentAccount = user.account;
-        userStore.user = user;
-
-        const routers = permsToRouter(user.permKeys);
-        routers.forEach(routerData => {
-            router.addRoute('layout', routerData);
-        });
+export async function initUser() {
+    const emailStore = useEmailStore()
+    const accountStore = useAccountStore()
+    emailStore.folders = []
+    emailStore.foldersLoaded = false
+    const [user] = await Promise.all([
+        loginUserInfo(),
+        emailStore.loadFolders().catch(error => console.error(error))
+    ])
+    accountStore.currentAccountId = user.account.accountId
+    accountStore.currentAccount = user.account
+    useUserStore().user = user
+    for (const route of permsToRouter(user.permKeys)) {
+        router.addRoute('layout', route)
     }
 }

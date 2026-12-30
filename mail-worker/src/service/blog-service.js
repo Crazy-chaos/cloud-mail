@@ -1,3 +1,4 @@
+import cache from '../infra/cache';
 import BizError from '../error/biz-error';
 import fileUtils from '../utils/file-utils';
 import permService from './perm-service';
@@ -794,7 +795,7 @@ const blogService = {
 		const verifyResult = await jwtUtils.verifyToken(c, jwt);
 		if (!verifyResult) return null;
 
-		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + verifyResult.userId, { type: 'json' });
+		const authInfo = await cache(c).get(KvConst.AUTH_INFO + verifyResult.userId, { type: 'json' });
 		if (!authInfo || !authInfo.tokens.includes(verifyResult.token)) {
 			return null;
 		}

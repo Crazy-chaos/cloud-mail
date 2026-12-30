@@ -1,6 +1,6 @@
 name = "${NAME}"
 main = "src/index.js"
-compatibility_date = "2025-06-04"
+compatibility_date = "2026-12-07"
 
 [observability]
 enabled = true
@@ -49,6 +49,7 @@ analysis_cache = "${ANALYSIS_CACHE}"
 #orm_log = false
 domain = "${DOMAIN}"
 admin = "${ADMIN}"
+password = "${PASSWORD}"
 jwt_secret = "${JWT_SECRET}"
 project_link = "${PROJECT_LINK}"
 

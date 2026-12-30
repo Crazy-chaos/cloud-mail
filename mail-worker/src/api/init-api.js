@@ -1,6 +1,7 @@
 import app from '../hono/hono';
-import { dbInit } from '../init/init';
+import { t } from '../i18n/i18n';
 
-app.get('/init/:secret', (c) => {
-	return dbInit.init(c);
-})
+const notice = c => c.text(t('autoInitNotice'));
+
+app.get('/init/*', notice);
+app.get('/int/*', notice);
