@@ -1,12 +1,9 @@
 <template>
   <emailScroll type="star" ref="scroll"
-               :search-params="search.searchParams"
                :allow-star="false"
                :cancel-success="cancelStar"
-               :getEmailList="getEmailList"
+               :getEmailList="starList"
                :emailDelete="emailDelete"
-               :email-read="emailRead"
-               show-unread
                :star-add="starAdd"
                :star-cancel="starCancel"
                @jump="jumpContent"
@@ -17,10 +14,10 @@
 
 <script setup>
 import emailScroll from "@/components/email-scroll/index.vue"
-import {emailDelete, emailRead} from "@/request/email.js";
+import {emailDelete} from "@/request/email.js";
 import {starAdd, starCancel, starList} from "@/request/star.js";
 import {useEmailStore} from "@/store/email.js";
-import {defineOptions, onMounted, ref, watch} from "vue";
+import {defineOptions, onMounted, ref} from "vue";
 import router from "@/router/index.js";
 
 defineOptions({
@@ -29,24 +26,17 @@ defineOptions({
 
 const scroll = ref({})
 const emailStore = useEmailStore();
-const search = emailStore.mailboxSearch('star')
-watch(() => search.searchParams, () => scroll.value.refreshList())
 
 function jumpContent(email) {
-  emailStore.contentData.email = { ...email }
+  emailStore.contentData.email = email
   emailStore.contentData.delType = 'logic'
-  emailStore.contentData.showUnread = true
   emailStore.contentData.showStar = true
   emailStore.contentData.showReply = true
-  router.push({name: 'content', params: {mailbox: 'starred'}})
-}
-
-function getEmailList(emailId, size) {
-  const params = search.searchParams
-  return starList(emailId, size, params)
+  router.push('/message')
 }
 
 function cancelStar(email) {
+  emailStore.cancelStarEmailId = email.emailId
   scroll.value.deleteEmail([email.emailId])
 }
 

@@ -7,14 +7,50 @@
     scrollbar-color: var(--dark-border) transparent;
 }
 
+:root {
+    --app-height: 100dvh;
+    --app-bg-light: linear-gradient(-45deg, #ff9a9e, #fecfef, #ffb199, #ffc3a0);
+    --app-bg-dark: linear-gradient(-45deg, #2b1029, #1b0f1c, #3d142d, #140b17);
+    --app-page-bg: var(--app-bg-light);
+}
+
+html.dark {
+    --app-page-bg: var(--app-bg-dark);
+}
+
 html, body {
     width: 100%;
-    height: 100%;
+    height: var(--app-height);
+    min-height: var(--app-height);
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--app-page-bg);
+    background-size: 400% 400%;
+}
+
+body {
+    position: fixed;
+    inset: 0;
+    min-height: var(--app-height);
 }
 
 #app {
-    width: 100%;
-    height: 100%;
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: var(--app-height);
+    min-height: var(--app-height);
+    overflow: hidden;
+    background: var(--app-page-bg);
+    background-size: 400% 400%;
+    animation: gradientBG 15s ease infinite;
+}
+
+@supports (height: 100dvh) {
+    html, body, #app {
+        height: max(var(--app-height), 100dvh);
+        min-height: max(var(--app-height), 100dvh);
+    }
 }
 
 :deep(.el-input__inner:focus) {
@@ -27,14 +63,40 @@ html, body {
 }
 
 body {
-    font-family: Inter, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
+    font-family: -apple-system, Inter, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
     line-height: 1.5;
     color: var(--el-text-color-primary);
     font-size: 14px;
 }
 
 html, body {
-    background: var(--el-bg-color);
+    background: var(--app-page-bg);
+    background-size: 400% 400%;
+    animation: gradientBG 15s ease infinite;
+}
+
+html.dark, html.dark body {
+    background: var(--app-page-bg);
+    background-size: 400% 400%;
+    animation: gradientBG 15s ease infinite;
+}
+
+@supports (-webkit-touch-callout: none) {
+    html {
+        min-height: -webkit-fill-available;
+        background: var(--app-page-bg);
+        background-size: 400% 400%;
+    }
+
+    body {
+        min-height: -webkit-fill-available;
+    }
+}
+
+@keyframes gradientBG {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
 }
 
 ul, ol {
@@ -61,31 +123,6 @@ button, input, select, textarea {
 
 .el-message {
     white-space: nowrap !important;
-}
-
-.el-message.message-detail.is-center {
-    top: 5px !important;
-    left: 50%;
-    right: auto;
-    margin: 0;
-    transition: none !important;
-    animation: none !important;
-    transform: translateX(-50%) !important;
-}
-
-@media (max-width: 767px) {
-    .el-message.message-detail {
-        left: 50% !important;
-    }
-}
-
-.el-message.message-detail .el-message__content {
-    color: var(--el-text-color-primary);
-    font-weight: 600;
-}
-
-.el-message.message-detail .el-message__icon {
-    display: none !important;
 }
 
 .message-bottom {
@@ -138,62 +175,73 @@ button, input, select, textarea {
     --el-color-primary-light-7: #91d5ff;
     --el-color-primary-light-9: #e6f7ff;
 
-    --extra-light-fill: #FAFCFF;
-    --settings-page-background: #fafbfc;
-    --light-ill: #F5F7FA;
-    --light-border: #E4E7ED;
-    --header-actions-border: inset 0 -1px 0 0 var(--el-border-color-lighter);
-    --aside-backgound: #191A23;
-    --aside-menu-active-background: #27282D;
+    --extra-light-fill: rgba(250, 252, 255, 0.4);
+    --light-ill: rgba(245, 247, 250, 0.4);
+    --light-border: rgba(228, 231, 237, 0.5);
+    --header-actions-border: inset 0 -1px 0 0 rgba(255, 255, 255, 0.3);
+    --aside-backgound: rgba(255, 255, 255, 0.15);
     --loadding-background: rgba(255, 255, 255, 0.8);
-    --dark-border: #CDD0D6;
-    --base-fill: #F0F2F5;
+    --dark-border: rgba(205, 208, 214, 0.5);
+    --base-fill: rgba(240, 242, 245, 0.4);
     --regular-text-color: #585d69;
-    --light-border-color: #e7e9ec;
-    --aside-right-border: 3px 0 5px rgba(0, 21, 41, .35);
-    --choose-account-background: var(--el-color-primary-light-8);
+    --light-border-color: rgba(231, 233, 236, 0.5);
+    --aside-right-border: 3px 0 5px rgba(0, 0, 0, .05);
+    --choose-account-background: rgba(255, 255, 255, 0.3);
     --el-text-color-regular: var(--el-text-color-primary);
     --email-scroll-content-color: rgba(25, 41, 59, 0.4);
-    --search-hit-background: #ffe58f;
-    --email-hover-background: #F2F6FC;
-    --email-right-click-background: #FDF6EC;
+    --email-hover-background: rgba(255, 255, 255, 0.4);
     --login-border: none;
     --form-desc-color: #71717a;
-    --login-switch-color: #006be6;
-    --scrollbar-track-color: #A8ABB2;
-    --base-border-color: #DCDFE6;
+    --login-switch-color: #ff79c6;
+    --scrollbar-track-color: rgba(168, 171, 178, 0.5);
+    --base-border-color: rgba(220, 223, 230, 0.5);
     --secondary-text-color: #909399;
     --message-block-color: rgba(0, 0, 0, 0);
     --loading-hide-transition: all 200ms;
+
+    --glass-bg: rgba(255, 255, 255, 0.25);
+    --glass-border: rgba(255, 255, 255, 0.5);
+    --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+    --spring-transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    
+    /* 覆盖 Element Plus 的白色色块 */
+    --el-bg-color: var(--glass-bg) !important;
+    --el-bg-color-overlay: var(--glass-bg) !important;
+    --el-fill-color-blank: transparent !important;
 }
 
 .dark {
-    --extra-light-fill: #191919;
-    --settings-page-background: var(--extra-light-fill);
-    --light-ill: #262727;
-    --light-border: #414243;
-    --aside-backgound: #141414;
-    --aside-menu-active-background: rgba(255, 255, 255, 0.08);
-    --header-actions-border: inset 0 -1px 0 0 var(--el-border-color-lighter);
+    --extra-light-fill: rgba(25, 25, 25, 0.4);
+    --light-ill: rgba(38, 39, 39, 0.4);
+    --light-border: rgba(65, 66, 67, 0.5);
+    --aside-backgound: rgba(20, 20, 20, 0.25);
+    --header-actions-border: inset 0 -1px 0 0 rgba(255, 255, 255, 0.1);
     --loadding-background: rgba(0, 0, 0, 0.3);
-    --dark-border: #636466;
-    --base-fill: #303030;
+    --dark-border: rgba(99, 100, 102, 0.5);
+    --base-fill: rgba(48, 48, 48, 0.4);
     --regular-text-color: #bfbdbc;
-    --light-border-color: #414243;
-    --aside-right-border: 3px 0 5px #0A0A0A;
-    --choose-account-background: #39393A;
+    --light-border-color: rgba(65, 66, 67, 0.5);
+    --aside-right-border: 3px 0 5px rgba(0, 0, 0, 0.2);
+    --choose-account-background: rgba(57, 57, 58, 0.4);
     --email-scroll-content-color: rgba(255, 255, 255, 0.3);
-    --search-hit-background: #8a6a12;
-    --email-hover-background: #1D1E1F;
-    --email-right-click-background: var(--email-hover-background);
+    --email-hover-background: rgba(29, 30, 31, 0.4);
     --login-border: none;
     --form-desc-color: #8D9095;
     --login-switch-color: rgb(102, 177, 255);
-    --scrollbar-track-color: #8D9095;
-    --base-border-color: #4C4D4F;
+    --scrollbar-track-color: rgba(141, 144, 149, 0.5);
+    --base-border-color: rgba(76, 77, 79, 0.5);
     --secondary-text-color: #A3A6AD;
     --message-block-color: rgba(30, 30, 30, 0.2);
-    --el-border-color: #414243 !important;
+    --el-border-color: rgba(65, 66, 67, 0.5) !important;
+
+    --glass-bg: rgba(20, 10, 25, 0.5);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* 给所有的弹出框、卡片、下拉菜单加上毛玻璃模糊特效，防止变成死板半透明 */
+.el-dialog, .el-card, .el-dropdown-menu, .el-popover, .tox-dialog {
+    backdrop-filter: blur(16px) !important;
 }
 
 .el-input {

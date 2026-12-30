@@ -665,7 +665,7 @@ function createSendGauge() {
     series: [{
       name: t('sentToday'),
       type: 'gauge',
-      max: daySendTotal >= 1000 ? 10000 : daySendTotal >= 100 ? 1000 : 100,
+      max: 100,
       // 进度条颜色（新增）
       progress: {
         show: true,
@@ -883,14 +883,14 @@ function createSendGauge() {
       }
 
       .sender-pie {
-        height: 330px;
+        height: 350px;
         @media (max-width: 767px) {
           height: 200px;
         }
       }
 
       .increase-line {
-        height: 330px;
+        height: 350px;
         @media (max-width: 767px) {
           height: 280px;
         }
@@ -913,14 +913,14 @@ function createSendGauge() {
       border: 1px solid var(--el-border-color);
 
       .send-count {
-        height: 330px;
+        height: 350px;
         @media (max-width: 767px) {
           height: 320px;
         }
       }
 
       .email-column {
-        height: 330px;
+        height: 350px;
         @media (max-width: 767px) {
           height: 250px;
         }

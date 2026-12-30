@@ -62,7 +62,7 @@
     </el-scrollbar>
     <el-dialog v-model="showAdd" :title="$t('addRegKey')">
       <div class="container">
-        <el-input v-model="addForm.code" :placeholder="$t('regKey')" @keyup.enter="submit">
+        <el-input v-model="addForm.code" :placeholder="$t('regKey')">
           <template #suffix>
             <Icon @click.stop="genCode" class="gen-code" icon="bitcoin-icons:refresh-filled" width="24" height="24"/>
           </template>
@@ -75,7 +75,7 @@
             type="date"
             :placeholder="$t('validUntil')"
         />
-        <el-input-number v-model="addForm.count" :min="1" :max="99999" @keyup.enter="submit"/>
+        <el-input-number v-model="addForm.count" :min="1" :max="99999"/>
         <el-button class="btn" type="primary" @click="submit" :loading="addLoading"
         >{{ $t('add') }}
         </el-button>
@@ -215,12 +215,8 @@ function formatUserCreateTime(regKey) {
 
 }
 
-function toExpireUtc(expireTime) {
-  return dayjs(expireTime).add(1, 'day').startOf('day').utc().format('YYYY-MM-DD HH:mm:ss')
-}
-
 function formatExpireTime(expireTime) {
-  const expireDate = tzDayjs(expireTime).subtract(1, 'second');
+  const expireDate = tzDayjs(expireTime);
   const currentYear = dayjs().year();
   const expireYear = expireDate.year();
 
@@ -312,8 +308,6 @@ function clearNotUse() {
 
 function submit() {
 
-  if (addLoading.value) return
-
   if (!addForm.code) {
     ElMessage({
       message: $('emptyRegKeyMsg'),
@@ -351,7 +345,7 @@ function submit() {
   }
 
   addLoading.value = true
-  regKeyAdd({...addForm, expireTime: toExpireUtc(addForm.expireTime)}).then(() => {
+  regKeyAdd(addForm).then(() => {
     showAdd.value = false
     resetForm()
     ElMessage({
@@ -402,7 +396,7 @@ function openAdd() {
 .scrollbar {
   height: calc(100% - 48px);
   position: relative;
-  background: var(--settings-page-background);
+  background: var(--extra-light-fill);
   @media (max-width: 372px) {
     height: calc(100% - 85px);
   }
