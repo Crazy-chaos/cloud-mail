@@ -3,7 +3,7 @@
     <div :class="accountShow && hasPerm('account:query') ? 'block-show' : 'block-hide'" @click="uiStore.accountShow = false"></div>
     <account  :class="accountShow && hasPerm('account:query') ? 'show' : 'hide'" />
     <router-view class="main-view" v-slot="{ Component,route }">
-      <keep-alive :include="['email','all-email','send','sys-setting','star','trash','user','role','analysis','reg-key','draft','blog-admin']">
+      <keep-alive :include="['email','all-email','send','sys-setting','star','trash','user','role','analysis','reg-key','draft']">
         <component v-if="route.name !== 'folder'" :is="Component" :key="route.name"/>
       </keep-alive>
       <keep-alive v-for="id in cachedFolderIds" :key="id">
@@ -81,26 +81,6 @@ function showNotice(data) {
   style.innerHTML = `
   .custom-notice.el-notification {
     --el-notification-width: min(${data.noticeWidth}px,calc(100% - 30px)) !important;
-  }
-
-  @media (max-width: 767px) {
-    .custom-notice.el-notification {
-      top: calc(96px + env(safe-area-inset-top)) !important;
-      left: 14px !important;
-      right: 14px !important;
-      width: calc(100vw - 28px) !important;
-      z-index: 5000 !important;
-      pointer-events: auto !important;
-    }
-
-    .custom-notice.el-notification .el-notification__closeBtn {
-      top: 14px !important;
-      right: 14px !important;
-      z-index: 1 !important;
-      pointer-events: auto !important;
-      padding: 10px;
-      transform: translate(10px, -10px);
-    }
   }
   `;
 
@@ -198,7 +178,7 @@ const handleResize = () => {
 
 
 .main-view {
-  background: transparent !important;
+  background: var(--el-bg-color);
 }
 
 

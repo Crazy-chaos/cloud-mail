@@ -1,8 +1,8 @@
 <template>
   <el-scrollbar class="scroll">
     <div>
-      <div class="title" >
-        <Icon icon="mdi:email-outline" width="24" height="24" />
+      <div class="title" :class="{ 'title-display': titleUsesDisplayFont }">
+        <img class="logo" :src="logoUrl" alt="" />
         <div>{{settingStore.settings.title}}</div>
       </div>
       <button class="compose-bar" type="button" @click="openCompose">
@@ -13,22 +13,22 @@
         <el-menu-item @click="router.push({name: 'email'})" index="email"
                       :class="route.meta.name === 'email' ? 'choose-item' : ''">
           <Icon icon="hugeicons:mailbox-01" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 21px">{{$t('inbox')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('inbox')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'send'})" index="send"
                       :class="route.meta.name === 'send' ? 'choose-item' : ''">
           <Icon icon="cil:send" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 21px">{{$t('sent')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('sent')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'draft'})" index="draft"
                       :class="route.meta.name === 'draft' ? 'choose-item' : ''">
           <Icon icon="ep:document" width="19" height="19" />
-          <span class="menu-name" style="margin-left: 22px">{{$t('drafts')}}</span>
+          <span class="menu-name" style="margin-left: 17px">{{$t('drafts')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'star'})" index="star"
                       :class="route.meta.name === 'star' ? 'choose-item' : ''">
           <Icon icon="solar:star-line-duotone" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 21px">{{$t('starred')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('starred')}}</span>
         </el-menu-item>
         <button class="el-menu-item more-toggle" type="button"
                 :aria-expanded="moreOpen" aria-controls="more-menu" @click="moreOpen = !moreOpen">
@@ -84,43 +84,38 @@
             </el-dropdown>
           </div>
         </div>
-        <div class="manage-title" v-perm="['all-email:query','user:query','role:query','setting:query','analysis:query','reg-key:query','blog:manage','blog:manage_own']">
+        <div class="manage-title" v-perm="['all-email:query','user:query','role:query','setting:query','analysis:query','reg-key:query']">
           <div>{{$t('manage')}}</div>
         </div>
         <el-menu-item @click="router.push({name: 'analysis'})" index="analysis" v-perm="'analysis:query'"
                       :class="route.meta.name === 'analysis' ? 'choose-item' : ''">
           <Icon icon="fluent:data-pie-20-regular" width="24" height="24" />
-          <span class="menu-name" style="margin-left: 18px">{{$t('analytics')}}</span>
+          <span class="menu-name" style="margin-left: 13px">{{$t('analytics')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'user'})" index="setting" v-perm="'user:query'"
                       :class="route.meta.name === 'user' ? 'choose-item' : ''">
           <Icon icon="si:user-alt-2-line" width="20" height="20" />
-          <span class="menu-name" style="margin-left: 21px">{{$t('allUsers')}}</span>
+          <span class="menu-name" style="margin-left: 16px">{{$t('allUsers')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'all-email'})" index="all-email" v-perm="'all-email:query'"
                       :class="route.meta.name === 'all-email' ? 'choose-item' : ''">
           <Icon icon="fluent:mail-list-28-regular" width="22" height="22" />
-          <span class="menu-name" style="margin-left: 20px">{{$t('allMail')}}</span>
+          <span class="menu-name" style="margin-left: 15px">{{$t('allMail')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'role'})" index="setting" v-perm="'role:query'"
                       :class="route.meta.name === 'role' ? 'choose-item' : ''">
           <Icon icon="fluent:lock-closed-16-regular" width="22" height="22" />
-          <span class="menu-name" style="margin-left: 20px">{{$t('permissions')}}</span>
+          <span class="menu-name" style="margin-left: 15px">{{$t('permissions')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'reg-key'})" index="reg-key" v-perm="'reg-key:query'"
                       :class="route.meta.name === 'reg-key' ? 'choose-item' : ''">
           <Icon icon="fluent:fingerprint-20-filled" width="22" height="22" />
-          <span class="menu-name" style="margin-left: 20px">{{$t('inviteCode')}}</span>
-        </el-menu-item>
-        <el-menu-item @click="router.push({name: 'blog-admin'})" index="blog-admin" v-perm="['blog:manage','blog:manage_own']"
-                      :class="route.meta.name === 'blog-admin' ? 'choose-item' : ''">
-          <Icon icon="fluent:document-sparkle-24-regular" width="22" height="22" />
-          <span class="menu-name" style="margin-left: 20px">博客</span>
+          <span class="menu-name" style="margin-left: 15px">{{$t('inviteCode')}}</span>
         </el-menu-item>
         <el-menu-item @click="router.push({name: 'sys-setting'})" index="sys-setting" v-perm="'setting:query'"
                       :class="route.meta.name === 'sys-setting' ? 'choose-item' : ''">
           <Icon icon="eos-icons:system-ok-outlined" width="18" height="18" style="margin-left: 2px" />
-          <span class="menu-name" style="margin-left: 22px">{{$t('SystemSettings')}}</span>
+          <span class="menu-name" style="margin-left: 17px">{{$t('SystemSettings')}}</span>
         </el-menu-item>
       </el-menu>
     </div>
@@ -149,8 +144,10 @@ import {folderAdd, folderUpdate, folderSort, folderDelete} from '@/request/folde
 import { useRoute } from "vue-router";
 import {Icon} from "@iconify/vue";
 import {useSettingStore} from "@/store/setting.js";
+import {useUiStore} from "@/store/ui.js";
 
 const settingStore = useSettingStore();
+const uiStore = useUiStore();
 const route = useRoute();
 const moreOpen = computed({
   get: () => uiStore.moreOpen ?? ['trash', 'setting'].includes(route.name),
@@ -262,20 +259,26 @@ function openCompose() {
 
 <style lang="scss" scoped>
 
+@font-face {
+  font-family: "BAHAMASB";
+  src: url("/fonts/BAHAMASB.woff") format("woff");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 .title {
-  margin: 15px 10px;
+  margin: 10px 6px;
   height: 45px;
   border-radius: 6px;
   display: flex;
   position: relative;
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 18px;
+  font-weight: 600;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
+  justify-content: flex-start;
+  gap: 10px;
   color: #ffffff;
-  background: linear-gradient(135deg, #ff9a9e, #ffb199);
-  box-shadow: 0 4px 15px rgba(255, 121, 198, 0.3);
   transition: all 0.3s ease;
   max-width: 240px;
   padding: 0 10px;
@@ -283,12 +286,14 @@ function openCompose() {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    max-width: calc(240px - 20px - 30px);
+    max-width: calc(240px - 20px - 32px - 5px);
   }
 
-  :deep(.el-icon) {
+  .logo {
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
-    font-size: 20px;
+    object-fit: contain;
   }
 
   .user-right-icon {
@@ -301,19 +306,51 @@ function openCompose() {
 
 }
 
+.title.title-display {
+  font-family: "BAHAMASB", Inter, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 22px;
+  font-weight: normal;
+}
+
+.compose-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 24px);
+  height: 42px;
+  margin-right: 12px;
+  margin-left: 12px;
+  margin-bottom: 15px;
+  border: 0;
+  border-radius: 8px;
+  background: #1890ff;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    background: #1064c0;
+  }
+
+  @media (max-width: 767px) {
+    display: none;
+  }
+}
 
 .manage-title {
   margin-top: 25px;
   padding-left: 20px;
-  color: var(--el-text-color-primary);
+  color: #fff;
 }
 
 .el-menu-item {
-  margin: 5px 10px !important;
-  border-radius: 12px;
-  height: 40px;
+  margin: 3px 12px !important;
+  border-radius: 6px;
+  height: 36px;
   padding: 10px !important;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
 #folder-menu .el-menu-item {
@@ -422,17 +459,14 @@ function openCompose() {
 }
 
 .choose-item {
-  font-weight: bold;
-  background: rgba(255, 121, 198, 0.4) !important;
+  font-weight: 400;
+  background: var(--aside-menu-active-background) !important;
   backdrop-filter: blur(4px);
-  color: var(--el-text-color-primary);
-  box-shadow: 0 4px 15px rgba(255, 121, 198, 0.3);
 }
 
 @media (hover: hover) {
   .el-menu-item:hover {
-    background: rgba(255, 121, 198, 0.2) !important;
-    transform: translateY(-2px);
+    background: rgba(255, 255, 255, 0.08) !important;
   }
 
   .more-toggle:hover,
@@ -450,25 +484,24 @@ function openCompose() {
 
 
 :deep(.el-scrollbar__wrap--hidden-default ) {
-  background: transparent !important;
+  background: var(--aside-backgound) !important;
 }
 
 :deep(.el-menu-item) {
-  background: transparent;
+  background: var(--aside-backgound);
 }
 
 :deep(.el-menu) {
-  background: transparent;
+  background: var(--aside-backgound);
 }
 
 .el-menu {
   border-right: 0;
   width: 260px;
-  background: transparent;
 }
 
 :deep(.el-divider__text) {
-  background: transparent;
+  background: var(--aside-backgound);
   color: #FFFFFF;
 }
 

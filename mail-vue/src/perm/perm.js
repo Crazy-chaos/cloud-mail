@@ -58,7 +58,7 @@ const routers = {
         }
     }],
     'setting:query': [{
-        path: '/system-setting',
+        path: '/system-settings',
         name: 'sys-setting',
         component: () => import('@/views/sys-setting/index.vue'),
         meta: {
@@ -88,32 +88,12 @@ const routers = {
         }
     }],
     'analysis:query': [{
-        path: '/analysis',
+        path: '/dashboard',
         name: 'analysis',
         component: () => import('@/views/analysis/index.vue'),
         meta: {
             title: 'analytics',
             name: 'analysis',
-            menu: true
-        }
-    }],
-    'blog:manage': [{
-        path: '/blog-admin',
-        name: 'blog-admin',
-        component: () => import('@/views/blog/index.vue'),
-        meta: {
-            title: 'blog',
-            name: 'blog-admin',
-            menu: true
-        }
-    }],
-    'blog:manage_own': [{
-        path: '/blog-admin',
-        name: 'blog-admin',
-        component: () => import('@/views/blog/index.vue'),
-        meta: {
-            title: 'blog',
-            name: 'blog-admin',
             menu: true
         }
     }]
