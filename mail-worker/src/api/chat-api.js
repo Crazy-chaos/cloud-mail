@@ -13,7 +13,8 @@ import { dispatchNotify, inboundFromQQ, callOneBot, pumpBots, pickBot } from '..
 import { pushToUsers, loadVapid, sendPush } from '../service/chat-push';
 import {
 	NOTIFY_CHANNELS, notifyPublicState, saveNotifyChannel,
-	notifyRows, isComplete, sendNotifyOne, dispatchChannelNotify
+	notifyRows, isComplete, sendNotifyOne, dispatchChannelNotify,
+	createTelegramBindCode, handleTelegramWebhook
 } from '../service/chat-notify';
 import {
 	qqConfig, getAccessToken, sendQQPrivate, verifyCallback, signPlainToken,
@@ -138,10 +139,23 @@ app.post('/chat/me/notify/test', route(async c => {
 	if (!NOTIFY_CHANNELS.includes(channel)) throw new BizError('渠道不正确', 400);
 	const row = (await notifyRows(c, user.userId)).find(r => r.channel === channel);
 	if (!row || !isComplete(channel, row.config)) throw new BizError('这个渠道还没绑定完整，先保存钥匙', 400);
-	const r = await sendNotifyOne(channel, row.config, '聊天组测试通知', '如果你看到这条，说明推送链路通了 🎉');
+	const r = await sendNotifyOne(channel, row.config, '聊天组测试通知', '如果你看到这条，说明推送链路通了 🎉', c.env);
 	if (!r.ok) throw new BizError('发送失败：' + (r.message || '未知错误'), 502);
 	return { sent: true, channel };
 }));
+
+app.post('/chat/me/notify/telegram/bind-code', route(async c => {
+	const user = requireUser(c);
+	return await createTelegramBindCode(c, user.userId);
+}));
+
+app.post('/chat/telegram/webhook', async c => {
+	await ensureSchema(c);
+	let update = null;
+	try { update = await c.req.json(); } catch { /* 非 JSON 直接拒 */ }
+	const status = update ? await handleTelegramWebhook(c, update) : 400;
+	return c.json({ ok: status === 200 }, status);
+});
 
 app.post('/chat/me/qq', route(async c => {
 	const user = requireUser(c);

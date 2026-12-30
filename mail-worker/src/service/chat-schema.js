@@ -178,5 +178,11 @@ export const DDL = [
 		enabled    INTEGER NOT NULL DEFAULT 1,
 		updated_at INTEGER NOT NULL,
 		PRIMARY KEY (user_id, channel)
+	)`,
+
+	`CREATE TABLE IF NOT EXISTS chat_notify_bind_code (
+		code       TEXT PRIMARY KEY,
+		user_id    INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
 	)`
 ];

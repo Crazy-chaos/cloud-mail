@@ -14,13 +14,13 @@ export const NOTIFY_CHANNELS = ['bark', 'ntfy', 'telegram', 'feishu'];
 export const NOTIFY_FIELDS = {
 	bark: ['key', 'server'],
 	ntfy: ['topic', 'server', 'token'],
-	telegram: ['botToken', 'chatId'],
+	telegram: ['chatId'],
 	feishu: ['webhookUrl', 'secret']
 };
 const REQUIRED = {
 	bark: ['key'],
 	ntfy: ['topic'],
-	telegram: ['botToken', 'chatId'],
+	telegram: ['chatId'],
 	feishu: ['webhookUrl']
 };
 const MERGE_MS = 60_000;
@@ -99,8 +99,10 @@ const SENDERS = {
 		if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
 		await post(`${server}/${encodeURIComponent(cfg.topic)}`, { method: 'POST', headers, body });
 	},
-	async telegram(cfg, title, body) {
-		await post(`https://api.telegram.org/bot${cfg.botToken}/sendMessage`, {
+	async telegram(cfg, title, body, env) {
+		const token = env && env.TG_BOT_TOKEN;
+		if (!token) throw new Error('站长机器人未配置');
+		await post(`https://api.telegram.org/bot${token}/sendMessage`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ chat_id: cfg.chatId, text: `${title}\n${body}` })
@@ -132,10 +134,10 @@ const SENDERS = {
 };
 
 /** 发一条到单个渠道，返回 {ok, message?}，永不抛错 */
-export async function sendNotifyOne(channel, config, title, body) {
+export async function sendNotifyOne(channel, config, title, body, env) {
 	try {
 		if (!SENDERS[channel] || !isComplete(channel, config)) return { ok: false, message: '未配置完整' };
-		await SENDERS[channel](config, String(title).slice(0, 80), String(body).slice(0, 300));
+		await SENDERS[channel](config, String(title).slice(0, 80), String(body).slice(0, 300), env);
 		return { ok: true };
 	} catch (e) {
 		console.warn(`[notify:${channel}]`, e.message);
@@ -169,10 +171,55 @@ export async function dispatchChannelNotify(c, conv, msg, senderId) {
 				.filter(r => r.enabled === 1 && isComplete(r.channel, r.config));
 			if (!rows.length) continue;
 			if (!mergeOk(`${m.user_id}|${conv.id}|${senderId}`)) continue;
-			for (const r of rows) jobs.push(sendNotifyOne(r.channel, r.config, title, body));
+			for (const r of rows) jobs.push(sendNotifyOne(r.channel, r.config, title, body, c.env));
 		}
 		await Promise.allSettled(jobs);
 	} catch (e) {
 		console.warn('[notify]', e.message);
 	}
+}
+
+/* ---------- Telegram 登录授权绑定（站长共用机器人） ---------- */
+
+export const TG_BOT_USERNAME = 'crazychaos_tuisong_bot';
+const BIND_TTL_MS = 10 * 60 * 1000;
+
+/** 生成一次性绑定码（10 分钟过期），返回 t.me 跳转链接 */
+export async function createTelegramBindCode(c, userId) {
+	const code = Array.from(crypto.getRandomValues(new Uint8Array(24)),
+		b => b.toString(16).padStart(2, '0')).join('');
+	await db.run(c, 'DELETE FROM chat_notify_bind_code WHERE user_id = ? OR expires_at < ?',
+		userId, now());
+	await db.run(c, `INSERT INTO chat_notify_bind_code (code, user_id, expires_at)
+		VALUES (?,?,?)`, code, userId, now() + BIND_TTL_MS);
+	return { url: `https://t.me/${TG_BOT_USERNAME}?start=${code}`, expiresIn: BIND_TTL_MS / 1000 };
+}
+
+/**
+ * Telegram webhook：校验 secret_token，收到 /start <码> 完成绑定。
+ * 返回 HTTP 状态码；除伪造请求外一律 200，避免 Telegram 重试风暴。
+ */
+export async function handleTelegramWebhook(c, update) {
+	const secret = c.env && c.env.TG_WEBHOOK_SECRET;
+	const given = c.req.header('x-telegram-bot-api-secret-token');
+	if (!secret || given !== secret) return 401;
+	try {
+		const msg = update && update.message;
+		const text = String((msg && msg.text) || '').trim();
+		const chatId = msg && msg.chat && msg.chat.id;
+		const m = text.match(/^\/start(?:@\w+)?\s+([0-9a-f]{48})$/);
+		if (!m || !chatId) return 200;
+		const row = await db.first(c,
+			'SELECT user_id, expires_at FROM chat_notify_bind_code WHERE code = ?', m[1]);
+		if (!row) return 200;
+		await db.run(c, 'DELETE FROM chat_notify_bind_code WHERE code = ?', m[1]);
+		if (Number(row.expires_at) < now()) return 200;
+		await saveNotifyChannel(c, Number(row.user_id), 'telegram',
+			{ chatId: String(chatId) }, true, false);
+		await sendNotifyOne('telegram', { chatId: String(chatId) },
+			'绑定成功 🎉', '以后聊天组有新消息，会推到这里。', c.env);
+	} catch (e) {
+		console.warn('[notify:telegram-webhook]', e.message);
+	}
+	return 200;
 }
