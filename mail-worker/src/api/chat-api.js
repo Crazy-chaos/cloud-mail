@@ -12,6 +12,10 @@ import chatService from '../service/chat-service';
 import { dispatchNotify, inboundFromQQ, callOneBot, pumpBots, pickBot } from '../service/chat-bot';
 import { pushToUsers, loadVapid, sendPush } from '../service/chat-push';
 import {
+	NOTIFY_CHANNELS, notifyPublicState, saveNotifyChannel,
+	notifyRows, isComplete, sendNotifyOne, dispatchChannelNotify
+} from '../service/chat-notify';
+import {
 	qqConfig, getAccessToken, sendQQPrivate, verifyCallback, signPlainToken,
 	setBindCode, bindByCode, unbind, resetTokenCache, selfCheckSign
 } from '../service/chat-qq';
@@ -108,6 +112,35 @@ app.get('/chat/me/keybackup', route(async c => {
 	const user = requireUser(c);
 	const prof = await getProfile(c, user.userId);
 	return { keyBackup: prof.keyBackup || null };
+}));
+
+app.get('/chat/me/notify', route(async c => {
+	const user = requireUser(c);
+	return { channels: await notifyPublicState(c, user.userId) };
+}));
+
+app.post('/chat/me/notify', route(async c => {
+	const user = requireUser(c);
+	const body = await json(c);
+	const channel = clampStr(body.channel, 20);
+	if (!NOTIFY_CHANNELS.includes(channel)) throw new BizError('渠道不正确', 400);
+	const config = await saveNotifyChannel(c, user.userId, channel,
+		body.config, body.enabled !== false, Boolean(body.clear));
+	await audit(c, user.userId, 'user.notify', String(user.userId),
+		{ channel, bound: isComplete(channel, config) });
+	return { channels: await notifyPublicState(c, user.userId) };
+}));
+
+app.post('/chat/me/notify/test', route(async c => {
+	const user = requireUser(c);
+	const body = await json(c);
+	const channel = clampStr(body.channel, 20);
+	if (!NOTIFY_CHANNELS.includes(channel)) throw new BizError('渠道不正确', 400);
+	const row = (await notifyRows(c, user.userId)).find(r => r.channel === channel);
+	if (!row || !isComplete(channel, row.config)) throw new BizError('这个渠道还没绑定完整，先保存钥匙', 400);
+	const r = await sendNotifyOne(channel, row.config, '聊天组测试通知', '如果你看到这条，说明推送链路通了 🎉');
+	if (!r.ok) throw new BizError('发送失败：' + (r.message || '未知错误'), 502);
+	return { sent: true, channel };
 }));
 
 app.post('/chat/me/qq', route(async c => {
@@ -428,6 +461,7 @@ app.post('/chat/conversations/:id/messages', route(async c => {
 	// 提醒与推送不阻塞响应
 	const tasks = [];
 	tasks.push(dispatchNotify(c, conv, msg, msg.senderName));
+	tasks.push(dispatchChannelNotify(c, conv, msg, user.userId));
 	tasks.push((async () => {
 		const targets = await db.all(c, `SELECT user_id FROM chat_member
 			WHERE conv_id = ? AND status = 'active' AND user_id <> ? AND muted = 0`, conv.id, user.userId);

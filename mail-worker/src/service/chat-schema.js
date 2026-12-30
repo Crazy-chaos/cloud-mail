@@ -169,5 +169,14 @@ export const DDL = [
 		created_at INTEGER NOT NULL
 	)`,
 
-	`CREATE INDEX IF NOT EXISTS idx_chat_push_user ON chat_push_sub (user_id)`
+	`CREATE INDEX IF NOT EXISTS idx_chat_push_user ON chat_push_sub (user_id)`,
+
+	`CREATE TABLE IF NOT EXISTS chat_notify_channel (
+		user_id    INTEGER NOT NULL,
+		channel    TEXT NOT NULL,
+		config     TEXT NOT NULL DEFAULT '{}',
+		enabled    INTEGER NOT NULL DEFAULT 1,
+		updated_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, channel)
+	)`
 ];
