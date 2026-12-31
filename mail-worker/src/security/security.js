@@ -1,11 +1,14 @@
+import { sessionStore as cache, sessionToken, currentUserOptional } from '../site/session';
+import { publicPaths, requiredPaths, permissionPaths } from '../site/access';
 import BizError from '../error/biz-error';
 import constant from '../const/constant';
 import jwtUtils from '../utils/jwt-utils';
 import KvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import userService from '../service/user-service';
-import permService from '../service/perm-service';
-import { t } from '../i18n/i18n';
+import loginService from '../service/login-service';
+import settingService from '../service/setting-service';
+import { t } from '../i18n/i18n'
 import app from '../hono/hono';
 
 const exclude = [
@@ -14,23 +17,21 @@ const exclude = [
 	'/oss',
 	'/setting/websiteConfig',
 	'/webhooks',
-	'/init',
-	'/public/genToken',
 	'/telegram',
 	'/test',
 	'/oauth',
-	'/blog/list',
-	'/blog/detail',
-	'/blog/rss',
-	'/tools'
+	'/public/genToken',
+	...publicPaths
 ];
 
 const requirePerms = [
 	'/email/send',
 	'/email/delete',
+	'/email/trashDelete',
 	'/account/list',
 	'/account/delete',
 	'/account/add',
+	'/folder/add',
 	'/my/delete',
 	'/analysis/echarts',
 	'/role/add',
@@ -39,7 +40,7 @@ const requirePerms = [
 	'/role/tree',
 	'/role/set',
 	'/role/setDefault',
-	'/allEmail/list',
+	'/allEmail/list', '/allEmail/message',
 	'/allEmail/delete',
 	'/allEmail/batchDelete',
 	'/allEmail/latest',
@@ -48,7 +49,6 @@ const requirePerms = [
 	'/setting/set',
 	'/setting/query',
 	'/setting/setBlacklist',
-	'/setting/saveProfile',
 	'/user/delete',
 	'/user/setPwd',
 	'/user/setStatus',
@@ -64,18 +64,16 @@ const requirePerms = [
 	'/regKey/delete',
 	'/regKey/clearNotUse',
 	'/regKey/history',
-	'/blog/post',
-	'/blog/admin',
-	'/blog/upload',
-	'/admin/tools',
-	'/admin/categories',
-	'/admin/tags'
+	'/setting/saveProfile',
+	...requiredPaths
 ];
 
 const premKey = {
-	'email:delete': ['/email/delete'],
+	...permissionPaths,
+	'email:delete': ['/email/delete', '/email/trashDelete'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
+	'folder:add': ['/folder/add'],
 	'account:query': ['/account/list'],
 	'account:delete': ['/account/delete'],
 	'my:delete': ['/my/delete'],
@@ -90,7 +88,7 @@ const premKey = {
 	'user:set-status': ['/user/setStatus', '/user/restore'],
 	'user:set-type': ['/user/setType'],
 	'user:delete': ['/user/delete','/user/deleteAccount'],
-	'all-email:query': ['/allEmail/list','/allEmail/latest'],
+	'all-email:query': ['/allEmail/list', '/allEmail/message','/allEmail/latest'],
 	'all-email:delete': ['/allEmail/delete','/allEmail/batchDelete'],
 	'setting:query': ['/setting/query'],
 	'setting:set': ['/setting/set', '/setting/setBackground','/setting/deleteBackground','/setting/setBlacklist', '/setting/saveProfile'],
@@ -98,14 +96,11 @@ const premKey = {
 	'reg-key:add': ['/regKey/add'],
 	'reg-key:query': ['/regKey/list','/regKey/history'],
 	'reg-key:delete': ['/regKey/delete','/regKey/clearNotUse'],
-	'blog:manage': ['/blog/post', '/blog/admin', '/blog/upload'],
-	'blog:manage_group': ['/blog/post', '/blog/admin', '/blog/upload'],
-	'blog:manage_own': ['/blog/post', '/blog/admin', '/blog/upload'],
-	'tools:manage': ['/admin/tools', '/admin/categories', '/admin/tags'],
-	'tools:manage_own': ['/admin/tools']
 };
 
 app.use('*', async (c, next) => {
+
+	await settingService.query(c);
 
 	const path = c.req.path;
 	if (c.req.method === 'GET' && path.startsWith('/blog/comment')) {
@@ -124,7 +119,7 @@ app.use('*', async (c, next) => {
 
 		const userPublicToken = await c.env.kv.get(KvConst.PUBLIC_KEY);
 		const publicToken = c.req.header(constant.TOKEN_HEADER);
-		if (publicToken !== userPublicToken) {
+		if (!userPublicToken || publicToken !== userPublicToken) {
 			throw new BizError(t('publicTokenFail'), 401);
 		}
 		return await next();
@@ -133,32 +128,16 @@ app.use('*', async (c, next) => {
 	// 聊天组：游客也能浏览公开群，所以这里做「可选鉴权」——
 	// 有有效 token/cookie 就把 user 放进上下文，没有也放行，由业务层判断权限。
 	if (path === '/chat' || path.startsWith('/chat/')) {
-		const headerToken = c.req.header(constant.TOKEN_HEADER);
-		const jwt = (headerToken && headerToken !== 'null' && headerToken !== 'undefined')
-			? headerToken
-			: getCookie(c, constant.TOKEN_COOKIE);
-		if (jwt) {
-			try {
-				const result = await jwtUtils.verifyToken(c, jwt);
-				if (result) {
-					const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + result.userId, { type: 'json' });
-					if (authInfo && authInfo.tokens.includes(result.token)) {
-						c.set('user', authInfo.user);
-					}
-				}
-			} catch (e) {
-				// 无效凭据按游客处理，不阻断浏览
-			}
+		try {
+			const user = await currentUserOptional(c);
+			if (user) c.set('user', user);
+		} catch {
+			// Chat still permits public browsing as a guest.
 		}
 		return await next();
 	}
 
-
-	const headerToken = c.req.header(constant.TOKEN_HEADER);
-	const jwt = (headerToken && headerToken !== 'null' && headerToken !== 'undefined')
-		? headerToken
-		: getCookie(c, constant.TOKEN_COOKIE);
-
+	const jwt = sessionToken(c.req.raw.headers);
 	const result = await jwtUtils.verifyToken(c, jwt);
 
 	if (!result || result.gen !== constant.AUTH_GEN) {
@@ -166,7 +145,8 @@ app.use('*', async (c, next) => {
 	}
 
 	const { userId, token } = result;
-	const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
+	const needsPerms = requirePerms.some(prefix => path.startsWith(prefix));
+	const { authInfo, permKeys } = await loginService.getAuthInfo(c, userId, needsPerms);
 
 	if (!authInfo) {
 		throw new BizError(t('authExpired'), 401);
@@ -176,14 +156,7 @@ app.use('*', async (c, next) => {
 		throw new BizError(t('authExpired'), 401);
 	}
 
-	const permIndex = requirePerms.findIndex(item => {
-		return path.startsWith(item);
-	});
-
-	if (permIndex > -1) {
-
-		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
-
+	if (needsPerms) {
 		const userPaths = permKeyToPaths(permKeys);
 
 		const userPermIndex = userPaths.findIndex(item => {
@@ -202,23 +175,13 @@ app.use('*', async (c, next) => {
 	if (!nowTime.isSame(refreshTime)) {
 		authInfo.refreshTime = dayjs().toISOString();
 		await userService.updateUserInfo(c, authInfo.user.userId);
-		await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
 	c.set('user',authInfo.user)
 
 	return await next();
 });
-
-function getCookie(c, name) {
-	const cookie = c.req.header('Cookie') || '';
-	const item = cookie
-		.split(';')
-		.map(value => value.trim())
-		.find(value => value.startsWith(`${name}=`));
-
-	return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
-}
 
 function permKeyToPaths(permKeys) {
 

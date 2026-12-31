@@ -1,10 +1,17 @@
 import BizError from "../error/biz-error";
 import orm from "../entity/orm";
 import {oauth} from "../entity/oauth";
-import { eq, inArray } from 'drizzle-orm';
+import jwtUtils from '../utils/jwt-utils';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { and, eq, inArray } from 'drizzle-orm';
 import userService from "./user-service";
 import loginService from "./login-service";
 import cryptoUtils from "../utils/crypto-utils";
+import settingService from "./setting-service";
+import {t} from '../i18n/i18n';
+
+const bindingCookie = 'mail_oauth_bind';
+const bindingOptions = { httpOnly: true, secure: true, sameSite: 'Lax', path: '/api/oauth/bindUser' };
 
 const oauthService = {
 
@@ -12,36 +19,35 @@ const oauthService = {
 
 		const { email, oauthUserId, code } = params;
 
-		const oauthRow = await this.getById(c, oauthUserId);
-
-		let userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
-
-		if (userRow) {
-			throw new BizError('用户已绑定有邮箱')
+		// An external ID is scoped to one provider. Bind only the identity just verified.
+		const ticket = await jwtUtils.verifyToken(c, getCookie(c, bindingCookie));
+		if (ticket?.purpose !== 'oauth-bind' || ticket.externalId !== oauthUserId) {
+			throw new BizError(t('authExpired'));
 		}
+		const oauthRow = await this.getById(c, oauthUserId, ticket.platform);
+		if (!oauthRow || oauthRow.oauthId !== ticket.rowId) throw new BizError(t('authExpired'));
+		if (oauthRow.userId !== 0) throw new BizError('用户已绑定有邮箱');
 
-		await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, true);
+		const { userId } = await loginService.register(c, { email, password: cryptoUtils.genRandomPwd(), code }, oauthRow);
 
-		userRow = await userService.selectByEmail(c, email);
-
-		orm(c).update(oauth).set({ userId: userRow.userId }).where(eq(oauth.oauthUserId, oauthUserId)).run();
 		const jwtToken = await loginService.login(c, { email, password: null }, true);
 
-		return { userInfo: oauthRow, token: jwtToken}
+		deleteCookie(c, bindingCookie, bindingOptions);
+		return { userInfo: { ...oauthRow, userId }, token: jwtToken };
 	},
 
 	async linuxDoLogin(c, params) {
 
-		const { code } = params;
+		const { code, redirectUri } = params;
 
-		let token = '';
-		let userInfo = {}
+		const setting = await settingService.query(c);
+		this.assertEnabled(setting, 'linuxdoSwitch');
 
 		const reqParams = new URLSearchParams()
-		reqParams.append('client_id', c.env.linuxdo_client_id)
-		reqParams.append('client_secret', c.env.linuxdo_client_secret)
+		reqParams.append('client_id', setting.linuxdoClientId)
+		reqParams.append('client_secret', c.env.linuxdo_client_secret || setting.linuxdoClientSecret)
 		reqParams.append('code', code)
-		reqParams.append('redirect_uri', c.env.linuxdo_callback_url)
+		reqParams.append('redirect_uri', c.env.linuxdo_callback_url || redirectUri)
 		reqParams.append('grant_type', 'authorization_code')
 
 		const tokenRes = await fetch("https://connect.linux.do/oauth2/token", {
@@ -54,7 +60,7 @@ const oauthService = {
 			throw new BizError(tokenRes.statusText)
 		}
 
-		token = await tokenRes.json()
+		const token = await tokenRes.json()
 
 		const userRes = await fetch('https://connect.linux.do/api/user', {
 			headers: {
@@ -66,39 +72,158 @@ const oauthService = {
 			throw new BizError(userRes.statusText)
 		}
 
-		userInfo = await userRes.json();
+		const userInfo = await userRes.json();
 
 		userInfo.oauthUserId = String(userInfo.id);
 		userInfo.active = userInfo.active ? 0 : 1;
-		userInfo.silenced = userInfo.active ? 0 : 1;
+		userInfo.silenced = userInfo.silenced ? 0 : 1;
 		userInfo.trustLevel = userInfo.trust_level;
 		userInfo.avatar = userInfo.avatar_url;
+		userInfo.platform = 'linuxdo';
 
-		const  oauthRow = await this.saveUser(c, userInfo);
+		return await this.saveAndLogin(c, userInfo)
+	},
+
+	async githubLogin(c, params) {
+
+		const { code, redirectUri } = params;
+
+		const setting = await settingService.query(c);
+		this.assertEnabled(setting, 'githubSwitch');
+
+		const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"Accept": "application/json"
+			},
+			body: JSON.stringify({
+				client_id: setting.githubClientId,
+				client_secret: setting.githubClientSecret,
+				code: code,
+				redirect_uri: redirectUri
+			})
+		});
+
+		if (!tokenRes.ok) {
+			throw new BizError(tokenRes.statusText);
+		}
+
+		const token = await tokenRes.json();
+
+		if (token.error) {
+			throw new BizError(token.error_description || token.error);
+		}
+
+		const userRes = await fetch('https://api.github.com/user', {
+			headers: {
+				Authorization: 'Bearer ' + token.access_token,
+				'User-Agent': 'cloud-mail'
+			}
+		});
+
+		if (!userRes.ok) {
+			throw new BizError(userRes.statusText);
+		}
+
+		const userInfo = await userRes.json();
+
+		userInfo.oauthUserId = String(userInfo.id);
+		userInfo.username = userInfo.login;
+		userInfo.avatar = userInfo.avatar_url;
+		userInfo.platform = 'github';
+
+		return await this.saveAndLogin(c, userInfo);
+	},
+
+	async googleLogin(c, params) {
+
+		const { code, redirectUri } = params;
+
+		const setting = await settingService.query(c);
+		this.assertEnabled(setting, 'googleSwitch');
+
+		const reqParams = new URLSearchParams()
+		reqParams.append('client_id', setting.googleClientId)
+		reqParams.append('client_secret', setting.googleClientSecret)
+		reqParams.append('code', code)
+		reqParams.append('redirect_uri', redirectUri)
+		reqParams.append('grant_type', 'authorization_code')
+
+		const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+			method: "POST",
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+			body: reqParams.toString()
+		});
+
+		if (!tokenRes.ok) {
+			throw new BizError(tokenRes.statusText);
+		}
+
+		const token = await tokenRes.json();
+
+		const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+			headers: {
+				Authorization: 'Bearer ' + token.access_token
+			}
+		});
+
+		if (!userRes.ok) {
+			throw new BizError(userRes.statusText);
+		}
+
+		const userInfo = await userRes.json();
+
+		userInfo.oauthUserId = String(userInfo.sub);
+		userInfo.username = userInfo.email;
+		userInfo.name = userInfo.name;
+		userInfo.avatar = userInfo.picture;
+		userInfo.platform = 'google';
+
+		return await this.saveAndLogin(c, userInfo);
+	},
+
+	async saveAndLogin(c, userInfo) {
+
+		const oauthRow = await this.saveUser(c, userInfo);
 		const userRow = await userService.selectByIdIncludeDel(c, oauthRow.userId);
 
 		if (!userRow) {
-			return { userInfo: oauthRow, token: null }
+			const maxAge = 600;
+			const ticket = await jwtUtils.generateToken(c, {
+				purpose: 'oauth-bind', rowId: oauthRow.oauthId,
+				externalId: oauthRow.oauthUserId, platform: oauthRow.platform
+			}, maxAge);
+			setCookie(c, bindingCookie, ticket, { ...bindingOptions, maxAge });
+			return { userInfo: oauthRow, token: null };
 		}
 
 		const JwtToken = await loginService.login(c, { email: userRow.email, password: null }, true);
-		return { userInfo: oauthRow, token: JwtToken }
+		return { userInfo: oauthRow, token: JwtToken };
 	},
 
 	async saveUser(c, userInfo) {
 
-		const userInfoRow = await this.getById(c, userInfo.oauthUserId);
+		const userInfoRow = await this.getById(c, userInfo.oauthUserId, userInfo.platform);
 
 		if (!userInfoRow) {
 			return await orm(c).insert(oauth).values(userInfo).returning().get();
 		} else {
-			return await orm(c).update(oauth).set(userInfo).where(eq(oauth.oauthUserId, userInfo.oauthUserId)).returning().get();
+			return await orm(c).update(oauth).set(userInfo).where(eq(oauth.oauthId, userInfoRow.oauthId)).returning().get();
 		}
 
 	},
 
-	async getById(c, oauthUserId) {
-		return await orm(c).select().from(oauth).where(eq(oauth.oauthUserId, oauthUserId)).get();
+	assertEnabled(setting, switchKey) {
+		if (setting[switchKey] !== 0) {
+			throw new BizError(t('oauthDisabled'));
+		}
+	},
+
+	async getById(c, oauthUserId, platform) {
+		return await orm(c).select().from(oauth).where(and(
+			eq(oauth.platform, platform), eq(oauth.oauthUserId, oauthUserId)
+		)).get();
 	},
 
 	async deleteByUserId(c, userId) {

@@ -37,4 +37,3 @@ app.post('/setting/saveProfile', async (c) => {
 	await settingService.saveProfile(c, await c.req.json());
 	return c.json(result.ok());
 });
-

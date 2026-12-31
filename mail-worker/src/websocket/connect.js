@@ -1,6 +1,7 @@
 import { canWatchAllEmail, getWsUser, hasValidWsOrigin } from './auth';
-import { ALL_EMAIL_HUB } from './notify';
+import { ALL_EMAIL_HUB, mailHub } from './notify';
 import constant from '../const/constant';
+import { sessionToken } from '../site/session';
 
 // 鉴权失败用 WebSocket 关闭码 4401，前端可据此停止重连（浏览器读不到握手阶段的 HTTP 401）。
 const CLOSE_UNAUTHORIZED = 4401;
@@ -18,12 +19,18 @@ export async function handleWsUpgrade(request, env) {
 	}
 
 	const url = new URL(request.url);
-	const token = url.searchParams.get('token') || request.headers.get(constant.TOKEN_HEADER);
+	// Browsers attach cookies automatically. Require an exact origin for that path,
+	// including scheme and port. Retain the upstream explicit-token clients.
+	const explicit = url.searchParams.get('token') || request.headers.get(constant.TOKEN_HEADER);
+	if (!hasValidWsOrigin(request) || (!explicit && request.headers.get('Origin') !== url.origin)) {
+		return rejectUnauthorized();
+	}
+	const token = explicit || sessionToken(request.headers);
 	const user = await getWsUser(env, token);
 	const scope = url.searchParams.get('scope') || 'inbox';
 
 	// Origin 不合法、未登录、无全部邮件权限，一律按 401 用 4401 关掉。
-	if (!hasValidWsOrigin(request) || !user?.userId) {
+	if (!user?.userId) {
 		return rejectUnauthorized();
 	}
 	if (scope === 'all-email' && !await canWatchAllEmail(env, user)) {
@@ -31,7 +38,7 @@ export async function handleWsUpgrade(request, env) {
 	}
 
 	const hubName = scope === 'all-email' ? ALL_EMAIL_HUB : String(user.userId);
-	const stub = env.ws.getByName(hubName);
+	const stub = mailHub(env.ws, hubName);
 	return stub.fetch(new Request('https://mail-ws/connect', request));
 }
 

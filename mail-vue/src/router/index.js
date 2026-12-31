@@ -1,8 +1,11 @@
 import {createRouter, createWebHistory} from 'vue-router'
+import {useUserStore} from '@/store/user.js'
 import NProgress from 'nprogress';
 import {useUiStore} from "@/store/ui.js";
 import {useSettingStore} from "@/store/setting.js";
 import {cvtR2Url} from "@/utils/convert.js";
+
+import {useEmailStore} from '@/store/email.js'
 
 const routes = [
     {
@@ -22,7 +25,25 @@ const routes = [
                 }
             },
             {
-                path: '/message',
+                path: '/sent',
+                name: 'send',
+                component: () => import('@/views/send/index.vue'),
+                meta: { title: 'sent', name: 'send', menu: true }
+            },
+            {
+                path: '/drafts',
+                name: 'draft',
+                component: () => import('@/views/draft/index.vue'),
+                meta: { title: 'drafts', name: 'draft', menu: true }
+            },
+            {
+                path: '/folders/:folderName',
+                name: 'folder',
+                component: () => import('@/views/folder/index.vue'),
+                meta: { title: 'folders', name: 'folder', menu: true }
+            },
+            {
+                path: '/:mailbox(inbox|starred|trash|sent|all-mail|folder)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),
                 meta: {
@@ -42,6 +63,12 @@ const routes = [
                 }
             },
             {
+                path: '/trash',
+                name: 'trash',
+                component: () => import('@/views/trash/index.vue'),
+                meta: { title: 'trash', name: 'trash', menu: true }
+            },
+            {
                 path: '/starred',
                 name: 'star',
                 component: () => import('@/views/star/index.vue'),
@@ -53,6 +80,11 @@ const routes = [
             },
         ]
 
+    },
+    {
+        path: '/messages',
+        alias: '/message',
+        redirect: '/inbox/messages'
     },
     {
         path: '/login',
@@ -100,35 +132,27 @@ router.beforeEach(async (to, from, next) => {
 
     const token = localStorage.getItem('token')
 
-    if (!token && to.name !== 'login') {
-        if (await hasCookieAuth()) {
-            return next()
-        }
+    const userId = useUserStore().user.userId
+    if (to.name === 'login') {
+        if (userId && (first || token)) return next({name: 'email'})
+        return loadBackground(next)
+    }
+
+    if (!userId || (!first && !token && !await hasCookieAuth(userId))) {
         return next({name: 'login'})
     }
-
-    if (!token && to.name === 'login') {
-        if (await hasCookieAuth()) {
-            return next({name: 'email'})
-        }
-        loadBackground(next)
-        return
+    if (to.name === 'content' && !useEmailStore().contentData.email?.emailId && !to.query.emailId && !useEmailStore().currentDetail) {
+        return next(to.params.mailbox === 'folder' ? '/inbox' : '/' + to.params.mailbox)
     }
-
-    if (token && to.name === 'login') {
-        return next(from.path)
-    }
-
     next()
-
 })
 
-async function hasCookieAuth() {
+async function hasCookieAuth(userId) {
     return fetch(`${import.meta.env.VITE_BASE_URL}/my/loginUserInfo`, {
         credentials: 'include'
     })
         .then(res => res.ok ? res.json() : null)
-        .then(data => data?.code === 200)
+        .then(data => data?.code === 200 && data.data?.userId === userId)
         .catch(() => false);
 }
 
@@ -141,21 +165,14 @@ function loadBackground(next) {
         const src = cvtR2Url(settingStore.settings.background);
 
         const img = new Image();
+        const timeout = setTimeout(finish, 3000);
+        function finish() {
+            clearTimeout(timeout);
+            img.onload = img.onerror = null;
+            next();
+        }
+        img.onload = img.onerror = finish;
         img.src = src;
-
-        img.onload = () => {
-            next()
-        };
-
-        img.onerror = () => {
-            console.warn("背景图片加载失败:", img.src);
-            next()
-        };
-
-        setTimeout(() => {
-            console.warn("背景加载超时，已放行");
-            next()
-        }, 3000)
 
     } else {
         next()

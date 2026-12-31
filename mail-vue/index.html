@@ -2,68 +2,32 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"/>
-  <meta name="theme-color" content="#ffb6cf" id="theme-color-meta">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Cloud Mail">
-  <meta name="description" content="Cloud Mail 是一个 Serverless 响应式邮箱服务，支持邮件发送，可部署到 Cloudflare 平台，降低服务器成本。Cloud Mail is a serverless responsive email service that supports email sending and can be deployed on Cloudflare to reduce server costs.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="theme-color" content="#F1F1F1" id="theme-color-meta">
+  <meta name="description" content="An all-in-one email service platform powered by Cloudflare | 基于 Cloudflare 的一站式邮箱服务平台">
   <title>Cloud Mail</title>
   <link rel="icon" href="/public/mail.png" type="image/png">
-  <link rel="apple-touch-icon" href="/mail-pwa.png">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <script>
     const uiStoreStr =  localStorage.getItem('ui')
+    let isDark = false
     if (uiStoreStr) {
       const uiStore =  JSON.parse(uiStoreStr)
+      isDark = uiStore.dark
       const root = document.documentElement
-      root.setAttribute('class', uiStore.dark ? 'dark' : '');
-      const metaTag = document.getElementById('theme-color-meta');
-      const isMobile =  !window.matchMedia("(pointer: fine) and (hover: hover)").matches;
-      metaTag.setAttribute('content', uiStore.dark ? (isMobile ? '#2b1029' : '#000000') : (isMobile ? '#ffb6cf' : '#F1F1F1'));
+      root.setAttribute('class', isDark ? 'dark' : '');
     }
+    const metaTag = document.getElementById('theme-color-meta');
+    const isMobile =  !window.matchMedia("(pointer: fine) and (hover: hover)").matches;
+    metaTag.setAttribute('content', isDark ? (isMobile ? '#141414' : '#000000') : (isMobile ? '#FFFFFF' : '#F1F1F1'));
   </script>
 </head>
 <style>
-  html,
-  body {
-    margin: 0;
-    width: 100%;
-    height: 100dvh;
-    min-height: 100dvh;
-    overflow: hidden;
-    background: linear-gradient(-45deg, #ff9a9e, #fecfef, #ffb199, #ffc3a0);
-    background-size: 400% 400%;
-    animation: gradientBG 15s ease infinite;
+  html {
+    background: #FFFFFF;
   }
-
-  html.dark,
-  html.dark body {
-    background: linear-gradient(-45deg, #2b1029, #1b0f1c, #3d142d, #140b17);
-    background-size: 400% 400%;
-    animation: gradientBG 15s ease infinite;
-  }
-
-  #app {
-    position: fixed;
-    inset: 0;
-    min-height: 100dvh;
-    background: linear-gradient(-45deg, #ff9a9e, #fecfef, #ffb199, #ffc3a0);
-    background-size: 400% 400%;
-    animation: gradientBG 15s ease infinite;
-  }
-
-  html.dark #app {
-    background: linear-gradient(-45deg, #2b1029, #1b0f1c, #3d142d, #140b17);
-    background-size: 400% 400%;
-  }
-  
-  @keyframes gradientBG {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
+  .dark {
+    background: #141414;
   }
   #loading-first {
     position: fixed;
@@ -75,7 +39,7 @@
     justify-content: center;
     align-items: center;
     z-index: 500;
-    background: transparent;
+    background: var(--el-bg-color);
   }
 
   .loading-hide {
@@ -103,7 +67,7 @@
     height: 4px;
     overflow: hidden;
     border-radius: 999px;
-    background: rgba(255, 121, 198, 0.18);
+    background: rgba(64, 158, 255, 0.18);
   }
 
   .loading-progress::before {
@@ -114,7 +78,7 @@
     width: 100%;
     height: 100%;
     border-radius: inherit;
-    background: #ff79c6;
+    background: #409EFF;
     transform: scaleX(0);
     transform-origin: left center;
     animation: loading-progress-grow 2.4s linear forwards;
@@ -127,7 +91,7 @@
     width: 24px;
     height: 100%;
     border-radius: inherit;
-    background: rgba(255, 121, 198, 0.45);
+    background: rgba(64, 158, 255, 0.45);
     filter: blur(4px);
     transform: translateX(-24px);
     animation: loading-progress-peg 2.4s linear forwards;

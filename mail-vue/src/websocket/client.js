@@ -1,5 +1,5 @@
 // 收件箱 / 全部邮件的 WebSocket 客户端。
-// 连接期间靠推送刷新列表；断开后指数退避重连（1s、2s、4s… 最长 30s），连上再补拉，不再按间隔轮询。
+// 连接期间靠推送刷新列表；断开后指数退避重连（1s、2s、4s… 最长 30s），重连成功后补拉，不再按间隔轮询。
 const HEARTBEAT_MS = 25_000;
 const RECONNECT_MAX_MS = 30_000;
 const PULL_DEBOUNCE_MS = 150;
@@ -20,6 +20,7 @@ export function createWsClient(scope) {
 	let reconnectTimer = null;
 	let pullTimer = null;
 	let connected = false;
+	let hasConnected = false;
 	let listenersBound = false;
 	let sessionToken = '';
 	let authRejected = false;
@@ -28,6 +29,7 @@ export function createWsClient(scope) {
 	// 登录后开始连接；opts.isEnabled / onMessage / onReconnect。
 	function start(opts) {
 		options = opts;
+		hasConnected = false;
 		authRejected = false;
 		reconnectAttempt = 0;
 		sessionToken = getToken();
@@ -55,7 +57,7 @@ export function createWsClient(scope) {
 	}
 
 	function shouldConnect() {
-		return Boolean(options && getToken() && options.isEnabled?.() && !authRejected);
+		return Boolean(options && options.isEnabled?.() && !authRejected);
 	}
 
 	function getToken() {
@@ -65,14 +67,12 @@ export function createWsClient(scope) {
 	// 从 VITE_BASE_URL 拼 ws(s) 地址，token 放 query（浏览器 WebSocket 不能自定义头）。
 	function getWsUrl() {
 		const token = getToken();
-		if (!token) {
-			return '';
-		}
 		const base = import.meta.env.VITE_BASE_URL || '/api';
 		const httpUrl = new URL(base, window.location.origin);
+		if (!token && httpUrl.origin !== window.location.origin) return '';
 		const protocol = httpUrl.protocol === 'https:' ? 'wss:' : 'ws:';
 		const wsUrl = new URL(`${protocol}//${httpUrl.host}/realtime`);
-		wsUrl.searchParams.set('token', token);
+		if (token) wsUrl.searchParams.set('token', token);
 		if (scope && scope !== 'inbox') {
 			wsUrl.searchParams.set('scope', scope);
 		}
@@ -134,7 +134,10 @@ export function createWsClient(scope) {
 			setConnected(true);
 			sendHeartbeat();
 			heartbeatTimer = window.setInterval(sendHeartbeat, HEARTBEAT_MS);
-			schedulePull();
+			if (hasConnected) {
+				schedulePull();
+			}
+			hasConnected = true;
 		};
 
 		socket.onmessage = (event) => {
@@ -209,7 +212,7 @@ export function createWsClient(scope) {
 		connected = value;
 	}
 
-	// 连上后防抖补拉，避免漏掉断开窗口里的新信。
+	// 重连后防抖补拉，避免漏掉断开窗口里的新信。
 	function schedulePull() {
 		if (!options?.onReconnect) {
 			return;

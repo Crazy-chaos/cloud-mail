@@ -11,4 +11,3 @@ export function resetPassword(password) {
 export function userDelete() {
     return http.delete('/my/delete')
 }
-

@@ -1,40 +1,11 @@
 import BizError from '../error/biz-error';
 import fileUtils from '../utils/file-utils';
 import r2Service from './r2-service';
-import jwtUtils from '../utils/jwt-utils';
-import constant from '../const/constant';
-import KvConst from '../const/kv-const';
+import { currentUserOptional } from '../site/session';
 import permService from './perm-service';
 
 const toolService = {
-	async currentUserOptional(c) {
-		const cached = c.get('user');
-		if (cached) return cached;
-
-		const headerToken = c.req.header(constant.TOKEN_HEADER);
-		const jwt = (headerToken && headerToken !== 'null' && headerToken !== 'undefined')
-			? headerToken
-			: this.getCookie(c, constant.TOKEN_COOKIE);
-
-		if (!jwt) return null;
-		const verifyResult = await jwtUtils.verifyToken(c, jwt);
-		if (!verifyResult) return null;
-
-		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + verifyResult.userId, { type: 'json' });
-		if (!authInfo || !authInfo.tokens.includes(verifyResult.token)) {
-			return null;
-		}
-		return authInfo.user || null;
-	},
-
-	getCookie(c, name) {
-		const cookie = c.req.header('Cookie') || '';
-		const item = cookie
-			.split(';')
-			.map(value => value.trim())
-			.find(value => value.startsWith(`${name}=`));
-		return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
-	},
+	currentUserOptional,
 
 	async isUserAdmin(c, user) {
 		if (!user) return false;

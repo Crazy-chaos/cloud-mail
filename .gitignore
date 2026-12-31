@@ -32,3 +32,5 @@ mail-worker/wrangler-private.toml
 mail-worker/wrangler.generated.toml
 mail-worker/.dev.vars
 mail-worker/.env
+
+git-tools.js

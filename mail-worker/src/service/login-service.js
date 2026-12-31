@@ -1,3 +1,6 @@
+import permService from './perm-service';
+import { sessionStore as cache } from '../site/session';
+import throttle from '../site/throttle';
 import BizError from '../error/biz-error';
 import userService from './user-service';
 import emailUtils from '../utils/email-utils';
@@ -20,19 +23,23 @@ import { toUtc } from '../utils/date-uitil';
 import { t } from '../i18n/i18n.js';
 import verifyRecordService from './verify-record-service';
 
-const LOGIN_FAIL_LIMIT = 5;
-const LOGIN_IP_FAIL_LIMIT = 30;
-const LOGIN_LOCK_SECONDS = 15 * 60;
-
 const loginService = {
 
-	async register(c, params, oauth = false) {
+	async getAuthInfo(c, userId, requirePerms) {
+		const [authInfo, permKeys] = await Promise.all([
+			cache(c).get(KvConst.AUTH_INFO + userId, { type: 'json' }),
+			requirePerms ? permService.userPermKeys(c, userId) : []
+		]);
+		return { authInfo, permKeys };
+	},
+
+	async register(c, params, oauthRow = null) {
 
 		const { email, password, token, code } = params;
 
 		let { regKey, register, registerVerify, regVerifyCount, minEmailPrefix, emailPrefixFilter } = await settingService.query(c)
 
-		if (oauth) {
+		if (oauthRow) {
 			registerVerify = settingConst.registerVerify.CLOSE;
 			register = settingConst.register.OPEN;
 		}
@@ -132,15 +139,34 @@ const loginService = {
 
 		const { salt, hash } = await saltHashUtils.hashPassword(password);
 
-		const userId = await userService.insert(c, { email, regKeyId,password: hash, salt, type: type || defType });
+		let consumedCode = null
+		const usingRegKey = regKey !== settingConst.regKey.CLOSE && type
 
-		await accountService.insert(c, { userId: userId, email, name: emailUtils.getName(email) });
-
-		await userService.updateUserInfo(c, userId, true);
-
-		if (regKey !== settingConst.regKey.CLOSE && type) {
-			await regKeyService.reduceCount(c, code, 1);
+		if (usingRegKey && !await regKeyService.consumeCount(c, code)) {
+			if (regKey === settingConst.regKey.OPEN) {
+				throw new BizError(t('noRegKeyCount'))
+			}
+			type = null
+			regKeyId = 0
+			defType = await this.useDefaultRole(c, email)
 		}
+
+		if (usingRegKey && type) {
+			consumedCode = code
+		}
+
+		let userId
+
+		try {
+			userId = await userService.createUserAccount(c, { email, regKeyId, password: hash, salt, type: type || defType }, oauthRow);
+		} catch (error) {
+			if (consumedCode) {
+				await regKeyService.restoreCount(c, consumedCode)
+			}
+			throw error
+		}
+
+		if (oauthRow) return { userId };
 
 		if (registerVerify === settingConst.registerVerify.COUNT && !regVerifyOpen) {
 			const row = await verifyRecordService.increaseRegCount(c);
@@ -171,14 +197,19 @@ const loginService = {
 			throw new BizError(t('noRegKeyCount'));
 		}
 
-		const today = toUtc().tz('Asia/Shanghai').startOf('day')
-		const expireTime = toUtc(regKeyRow.expireTime).tz('Asia/Shanghai').startOf('day');
-
-		if (expireTime.isBefore(today)) {
+		if (!toUtc(regKeyRow.expireTime).isAfter(toUtc())) {
 			throw new BizError(t('regKeyExpire'));
 		}
 
 		return { type: regKeyRow.roleId, regKeyId: regKeyRow.regKeyId };
+	},
+
+	async useDefaultRole(c, email) {
+		const defaultRole = await roleService.selectDefaultRole(c)
+		if (!roleService.hasAvailDomainPerm(defaultRole.availDomain, email)) {
+			throw new BizError(t('noDomainPermReg'), 403)
+		}
+		return defaultRole.roleId
 	},
 
 	async handleOpenOptional(c, regKey, code) {
@@ -193,10 +224,7 @@ const loginService = {
 			return null
 		}
 
-		const today = toUtc().tz('Asia/Shanghai').startOf('day')
-		const expireTime = toUtc(regKeyRow.expireTime).tz('Asia/Shanghai').startOf('day');
-
-		if (regKeyRow.count <= 0 || expireTime.isBefore(today)) {
+		if (regKeyRow.count <= 0 || !toUtc(regKeyRow.expireTime).isAfter(toUtc())) {
 			return null
 		}
 
@@ -213,7 +241,7 @@ const loginService = {
 
 		if (!noVerifyPwd) {
 			await turnstileService.verify(c, token);
-			await this.checkLoginThrottle(c, email);
+			await throttle.checkLoginThrottle(c, email);
 		}
 
 		let userRow = null;
@@ -238,19 +266,19 @@ const loginService = {
 			}
 		} catch (e) {
 			if (!noVerifyPwd) {
-				await this.recordLoginFailure(c, email);
+				await throttle.recordLoginFailure(c, email);
 			}
 			throw e;
 		}
 
 		if (!noVerifyPwd) {
-			await this.clearLoginFailure(c, email);
+			await throttle.clearLoginFailure(c, email);
 		}
 
 		const uuid = uuidv4();
 		const jwt = await JwtUtils.generateToken(c,{ userId: userRow.userId, token: uuid, gen: constant.AUTH_GEN });
 
-		let authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
+		let authInfo = await cache(c).get(KvConst.AUTH_INFO + userRow.userId, { type: 'json' });
 
 		if (authInfo && (authInfo.user.email === userRow.email)) {
 
@@ -262,9 +290,10 @@ const loginService = {
 
 		} else {
 
+			const { password: hash, salt, ...profile } = userRow;
 			authInfo = {
 				tokens: [],
-				user: userRow,
+				user: profile,
 				refreshTime: dayjs().toISOString()
 			};
 
@@ -272,95 +301,23 @@ const loginService = {
 
 		}
 
+		// Never carry credential fields forward from a legacy session.
+		delete authInfo.user.password;
+		delete authInfo.user.salt;
 		await userService.updateUserInfo(c, userRow.userId);
 
-		await c.env.kv.put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
+		await cache(c).put(KvConst.AUTH_INFO + userRow.userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 		return jwt;
-	},
-
-	getLoginClientIp(c) {
-		return c.req.header('CF-Connecting-IP')
-			|| c.req.header('X-Forwarded-For')?.split(',')[0]?.trim()
-			|| c.req.header('X-Real-IP')
-			|| 'unknown';
-	},
-
-	getLoginThrottleKeys(c, email) {
-		const normalizedEmail = String(email || '').trim().toLowerCase();
-		const ip = this.getLoginClientIp(c);
-		return {
-			pairKey: `${KvConst.LOGIN_FAIL_PAIR}${encodeURIComponent(ip)}:${encodeURIComponent(normalizedEmail)}`,
-			ipKey: `${KvConst.LOGIN_FAIL_IP}${encodeURIComponent(ip)}`
-		};
-	},
-
-	getLoginLockError(record) {
-		const now = Date.now();
-		const minutes = Math.max(1, Math.ceil(((record?.lockedUntil || now) - now) / 60000));
-		return new BizError(t('loginLocked', { minutes }), 429);
-	},
-
-	async checkLoginThrottle(c, email) {
-		const { pairKey, ipKey } = this.getLoginThrottleKeys(c, email);
-		const [pairRecord, ipRecord] = await Promise.all([
-			c.env.kv.get(pairKey, { type: 'json' }),
-			c.env.kv.get(ipKey, { type: 'json' })
-		]);
-		const now = Date.now();
-
-		if (pairRecord?.lockedUntil > now) {
-			throw this.getLoginLockError(pairRecord);
-		}
-
-		if (ipRecord?.lockedUntil > now) {
-			throw this.getLoginLockError(ipRecord);
-		}
-	},
-
-	async recordLoginFailure(c, email) {
-		const { pairKey, ipKey } = this.getLoginThrottleKeys(c, email);
-		const now = Date.now();
-		const [pairRecord, ipRecord] = await Promise.all([
-			c.env.kv.get(pairKey, { type: 'json' }),
-			c.env.kv.get(ipKey, { type: 'json' })
-		]);
-
-		const nextPairRecord = this.nextLoginFailureRecord(pairRecord, LOGIN_FAIL_LIMIT, now);
-		const nextIpRecord = this.nextLoginFailureRecord(ipRecord, LOGIN_IP_FAIL_LIMIT, now);
-
-		await Promise.all([
-			c.env.kv.put(pairKey, JSON.stringify(nextPairRecord), { expirationTtl: LOGIN_LOCK_SECONDS }),
-			c.env.kv.put(ipKey, JSON.stringify(nextIpRecord), { expirationTtl: LOGIN_LOCK_SECONDS })
-		]);
-	},
-
-	nextLoginFailureRecord(record, limit, now) {
-		const count = (record?.count || 0) + 1;
-		return {
-			count,
-			lockedUntil: count >= limit ? now + LOGIN_LOCK_SECONDS * 1000 : 0
-		};
-	},
-
-	async clearLoginFailure(c, email) {
-		const { pairKey, ipKey } = this.getLoginThrottleKeys(c, email);
-		await Promise.all([
-			c.env.kv.delete(pairKey),
-			c.env.kv.delete(ipKey)
-		]);
 	},
 
 	async logout(c, userId) {
 		const token = await userContext.getToken(c);
-		const authInfo = await c.env.kv.get(KvConst.AUTH_INFO + userId, { type: 'json' });
-		if (!authInfo || !token) {
-			return;
-		}
+		const authInfo = await cache(c).get(KvConst.AUTH_INFO + userId, { type: 'json' });
+		if (!authInfo) return;
 		const index = authInfo.tokens.findIndex(item => item === token);
-		if (index > -1) {
-			authInfo.tokens.splice(index, 1);
-			await c.env.kv.put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
-		}
+		if (index < 0) return;
+		authInfo.tokens.splice(index, 1);
+		await cache(c).put(KvConst.AUTH_INFO + userId, JSON.stringify(authInfo), { expirationTtl: constant.TOKEN_EXPIRE });
 	}
 
 };

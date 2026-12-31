@@ -1,4 +1,4 @@
-import { parseHTML } from 'linkedom';
+import { decodeHTML } from 'entities';
 
 const emailUtils = {
 
@@ -12,6 +12,13 @@ const emailUtils = {
 		if (typeof email !== 'string') return '';
 		const parts = email.trim().split('@');
 		return parts.length === 2 ? parts[0] : '';
+	},
+
+	getBaseEmail(email) {
+		const parts = email.split('@');
+		if (parts.length !== 2) return '';
+		const localPart = parts[0].split('+')[0];
+		return localPart + '@' + parts[1];
 	},
 
 	formatText(text) {
@@ -28,20 +35,21 @@ const emailUtils = {
 			.trim();
 	},
 
-	htmlToText(content) {
-		if (!content) return ''
-		try {
-			const wrappedContent = content.includes('<body')
-				? content
-				: `<!DOCTYPE html><html><body>${content}</body></html>`;
-			const { document } = parseHTML(wrappedContent);
-			document.querySelectorAll('style, script, title').forEach(el => el.remove());
-			let text = document.body.innerText;
-			return this.formatText(text);
-		} catch (e) {
-			console.error(e)
-			return ''
+	htmlToText(content, separator = '\n') {
+		if (!content) return '';
+		let text = String(content)
+			.replace(/<!--[\s\S]*?-->/g, ' ')
+			.replace(/<(script|style|title|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+		// 列表只需空格，跳过正文的分段处理。
+		if (separator !== ' ') {
+			text = text.replace(/<\/?(?:br|p|div|li|tr|td|th|h[1-6]|blockquote|section|article|table|ul|ol)(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, separator);
 		}
+		text = text.replace(/<\/?[a-z!](?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, ' ');
+		return this.formatText(decodeHTML(text).replace(/\u00a0/g, ' '));
+	},
+
+	htmlToListText(content) {
+		return this.htmlToText(content, ' ');
 	}
 };
 

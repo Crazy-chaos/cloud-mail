@@ -168,12 +168,14 @@ import {h, nextTick, onMounted, onUnmounted, reactive, ref, toRaw, computed} fro
 import {Icon} from "@iconify/vue";
 import {useUserStore} from "@/store/user.js";
 import {emailSend} from "@/request/email.js";
+import {replyAddresses} from '@/utils/mail-recipients.js'
 import {isEmail} from "@/utils/verify-utils.js";
 import {useAccountStore} from "@/store/account.js";
 import {useEmailStore} from "@/store/email.js";
 import {fileToBase64, formatBytes} from "@/utils/file-utils.js";
 import {getIconByName} from "@/utils/icon-utils.js";
 import sendPercent from "@/components/send-percent/index.vue"
+import {escapeEmailText, sanitizeEmailHtml} from '@/utils/email-html.js'
 import {toOssDomain} from "@/utils/convert.js";
 import {formatDetailDate} from "@/utils/day.js";
 import {useSettingStore} from "@/store/setting.js";
@@ -453,7 +455,20 @@ function chooseFile() {
   }
 }
 
+function notifySendFailure({code, message}) {
+  ElNotification({
+    title: t('sendFailMsg'),
+    type: code === 403 ? 'warning' : 'error',
+    message: h('span', {style: 'color: teal'}, message),
+    position: 'bottom-right'
+  })
+}
+
 async function sendEmail() {
+  if (!userStore.canSendEmail) {
+    notifySendFailure({code: 403, message: t('noSendPermission')})
+    return
+  }
   hideEmptyCcBcc()
 
   if (form.receiveEmail.length === 0) {
@@ -547,12 +562,7 @@ async function sendEmail() {
     show.value = false
     resetForm();
   }).catch((e) => {
-    ElNotification({
-      title: t('sendFailMsg'),
-      type: e.code === 403 ? 'warning' : 'error',
-      message: h('span', {style: 'color: teal'}, e.message),
-      position: 'bottom-right'
-    })
+    notifySendFailure(e)
     if (e.code === 401) {
       localStorage.removeItem('token');
       router.replace('/login');
@@ -625,15 +635,13 @@ function openForward(email) {
   defValue.value = ''
 
   setTimeout(() => {
-    defValue.value = `
-      ${formatImage(email.content) || `<pre style="font-family: inherit;word-break: break-word;white-space: pre-wrap;margin: 0">${email.text}</pre>`}
-    `
+    defValue.value = quotedBody(email)
     open()
 
     nextTick(() => {
       backReply.content = editor.value.getContent()
       backReply.subject = form.subject
-      backReply.receiveEmail = form.receiveEmail
+      backReply.receiveEmail = [...form.receiveEmail]
       backReply.sendType = form.sendType
     })
 
@@ -646,7 +654,7 @@ function openReply(email) {
 
   email.subject = email.subject || ''
 
-  form.receiveEmail.push(email.sendEmail)
+  form.receiveEmail = replyAddresses(email)
   form.subject = (
       email.subject.startsWith('Re:') ||
       email.subject.startsWith('Re：') ||
@@ -662,11 +670,11 @@ function openReply(email) {
     <div></div>
     <div>
     <br>
-        ${formatDetailDate(email.createTime)} ${email.name} &lt${email.sendEmail}&gt ${t('wrote')}:
+        ${formatDetailDate(email.createTime)} ${escapeEmailText(email.name)} &lt;${escapeEmailText(email.sendEmail)}&gt; ${t('wrote')}:
     </div>
     <blockquote class="mceNonEditable" style="margin: 0 0 0 0.8ex;border-left: 1px solid rgb(204,204,204);padding-left: 1ex;">
-      <articl>
-          ${formatImage(email.content) || `<pre style="font-family: inherit;word-break: break-word;white-space: pre-wrap;margin: 0">${email.text}</pre>`}
+      <article>
+          ${quotedBody(email)}
       </article>
     </blockquote>`
     open()
@@ -674,17 +682,19 @@ function openReply(email) {
     nextTick(() => {
       backReply.content = editor.value.getContent()
       backReply.subject = form.subject
-      backReply.receiveEmail = form.receiveEmail
+      backReply.receiveEmail = [...form.receiveEmail]
       backReply.sendType = form.sendType
     })
   })
 
 }
 
-function formatImage(content) {
-  content = content || '';
-  const domain = settingStore.settings.r2Domain;
-  return content.replace(/{{domain}}/g, toOssDomain(domain) + '/');
+function quotedBody(email) {
+  if (!email.content) {
+    return `<pre style="font-family: inherit;word-break: break-word;white-space: pre-wrap;margin: 0">${escapeEmailText(email.text)}</pre>`
+  }
+  const domain = toOssDomain(settingStore.settings.r2Domain)
+  return sanitizeEmailHtml(email.content.replace(/{{domain}}/g, domain + '/'))
 }
 
 function open() {
@@ -754,10 +764,8 @@ function close() {
   if (backReply.sendType === 'reply' || backReply.sendType === 'forward') {
     let subjectFlag = form.subject === backReply.subject
     let contentFlag = editor.value.getContent() === backReply.content
-    let receiveFlag = form.receiveEmail.length === 1 && form.receiveEmail[0] === backReply.receiveEmail[0]
-    if (backReply.sendType === 'forward' && form.receiveEmail.length === 0) {
-      receiveFlag = true;
-    }
+    const receiveFlag = form.receiveEmail.length === backReply.receiveEmail.length
+        && form.receiveEmail.every((address, index) => address === backReply.receiveEmail[index])
     if (subjectFlag && contentFlag && receiveFlag) {
       resetForm();
       close()
@@ -814,15 +822,9 @@ function close() {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2000;
-  background: rgba(0, 0, 0, 0.18);
-  padding: 20px;
-  @media (max-width: 1024px) {
-    padding: 0;
-  }
 
   .write-box {
-    background: var(--el-bg-color-overlay);
+    background: var(--el-bg-color);
     width: min(1367px, calc(100% - 80px));
     box-shadow: var(--el-box-shadow-light);
     border: 1px solid var(--el-border-color-light);
@@ -832,7 +834,6 @@ function close() {
     display: grid;
     grid-template-rows: auto 1fr;
     overflow: hidden;
-    color: var(--el-text-color-primary);
     @media (max-width: 1024px) {
       width: 100%;
       height: 100%;
@@ -852,12 +853,6 @@ function close() {
         align-items: center;
         display: grid;
         grid-template-columns: auto auto auto 1fr;
-        min-width: 0;
-        text-align: left;
-        @media (max-width: 640px) {
-          grid-template-columns: auto 1fr;
-          row-gap: 2px;
-        }
       }
 
       .title-text {
@@ -865,18 +860,11 @@ function close() {
 
       .sender {
         margin-left: 8px;
-        color: var(--regular-text-color);
-        @media (max-width: 640px) {
-          display: none;
-        }
       }
 
       .sender-name {
         margin-left: 8px;
         font-weight: bold;
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
       }
 
       .send-email {
@@ -885,11 +873,6 @@ function close() {
         white-space: nowrap;
         text-overflow: ellipsis;
         overflow: hidden;
-        @media (max-width: 640px) {
-          grid-column: 2;
-          margin-left: 8px;
-          max-width: 100%;
-        }
       }
 
 
@@ -903,8 +886,6 @@ function close() {
       height: 100%;
       display: grid;
       grid-template-rows: auto auto 1fr auto;
-      gap: 15px;
-      min-height: 0;
       gap: 5px;
 
       .address-fields {
@@ -964,74 +945,11 @@ function close() {
       }
 
       .item-title {
-        width: 64px;
-        flex: 0 0 64px;
-        color: var(--regular-text-color);
-        font-weight: 600;
-        line-height: 30px;
-        text-align: left;
-        white-space: nowrap;
-        @media (max-width: 520px) {
-          width: 52px;
-          flex-basis: 52px;
-        }
-      }
-
-      .write-field,
-      .subject-field {
-        min-height: 40px;
-        background: var(--el-fill-color-light);
-        border: 1px solid var(--el-border-color-light);
-        border-radius: 6px;
-      }
-
-      .subject-field {
-        display: flex;
-        align-items: center;
-        padding-left: 11px;
-        :deep(.el-input__wrapper) {
-          box-shadow: none;
-          background: transparent;
-        }
-        @media (max-width: 520px) {
-          padding-left: 8px;
-        }
-      }
-
-      :deep(.el-input-tag) {
-        align-items: flex-start;
-        padding-top: 4px;
-        padding-bottom: 4px;
-      }
-
-      :deep(.el-input-tag__wrapper) {
-        background: transparent;
-        box-shadow: none;
-        min-height: 30px;
-      }
-
-      :deep(.el-input-tag__inner) {
-        min-width: 120px;
-      }
-
-      :deep(.el-tag) {
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
 
       .button-item {
         display: grid;
         grid-template-columns: auto auto 1fr auto;
-        align-items: center;
-        gap: 8px;
-        min-height: 36px;
-        @media (max-width: 640px) {
-          grid-template-columns: auto auto 1fr;
-          grid-template-areas:
-            "attach clear send"
-            "list list list";
-        }
 
         .att-add {
           cursor: pointer;
@@ -1039,6 +957,7 @@ function close() {
 
         .att-clear {
           cursor: pointer;
+          margin-left: 10px;
         }
 
         .att-list {
@@ -1067,28 +986,6 @@ function close() {
               text-overflow: ellipsis;
               overflow: hidden;
             }
-          }
-        }
-
-        > div:last-child {
-          justify-self: end;
-        }
-
-        @media (max-width: 640px) {
-          .att-add {
-            grid-area: attach;
-          }
-
-          .att-clear {
-            grid-area: clear;
-          }
-
-          .att-list {
-            grid-area: list;
-          }
-
-          > div:last-child {
-            grid-area: send;
           }
         }
       }

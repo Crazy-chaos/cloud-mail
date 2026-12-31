@@ -63,7 +63,7 @@ const r2Service = {
 	 */
 	async toObjResp(c, key) {
 		try {
-			const storageType = await this.storageType(c);
+			const storageType = key.startsWith('blog/') && c.env.r2 ? 'R2' : await this.storageType(c);
 
 			if (storageType === 'KV') {
 				return await kvObjService.getObj(c, key);
